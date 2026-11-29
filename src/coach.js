@@ -127,9 +127,10 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     fitKey = key;
     bubble.classList.remove("sk-coach-noface");
     bubble.style.fontSize = "";
-    if (bubble.scrollHeight <= d.height + 1) return;
+    const over = () => bubble.scrollHeight > bubble.clientHeight + 1; // 枠の太さを除いた中身の高さで比べる
+    if (!over()) return;
     bubble.classList.add("sk-coach-noface");
-    for (let fs = 12; fs >= 10 && bubble.scrollHeight > d.height + 1; fs -= 0.5) bubble.style.fontSize = `${fs}px`;
+    for (let fs = 12; fs >= 10 && over(); fs -= 0.5) bubble.style.fontSize = `${fs}px`;
   }
 
   function place(r) {
