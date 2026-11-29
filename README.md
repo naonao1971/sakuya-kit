@@ -21,14 +21,14 @@
 ## 使い方
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.9.0/kit.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.12.0/kit.css">
 
 <div class="sk-wrap">
   <canvas id="game" width="960" height="540"></canvas>
 </div>
 
 <script type="module">
-  import { createKit } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.9.0/kit.js";
+  import { createKit } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.12.0/kit.js";
 
   const kit = createKit({
     gameId: "scramble",                 // ランキングのシート名になる（英数字・-・_）
@@ -248,6 +248,33 @@ controls: {
 - キー（P・M・V）は今までどおり
 - コードからは `kit.settings.open()` / `close()` / `isOpen`
 
+## はじめての人への操作ガイド（0.12.0〜）
+
+はじめて遊ぶ人に、ちび咲耶が「いまの1手」だけを光らせて教える部品です。決まった順に読ませるのではなく、ゲームから届く合図で進みます。
+
+```js
+import { createKit, createCoach, coachDone } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.12.0/kit.js";
+
+const coach = createCoach({
+  id: "sakuya-football",                 // 端末に覚える名前（<id>:coach-done・<id>:coach-step）
+  avatar: "assets/coach-sakuya.png",     // 吹き出しの顔（48×46 で出す）
+  canShow: () => kit.phase === "playing" && !kit.paused,
+  onDone: ({ skipped }) => { /* 試合を選べるようにする など */ },
+  steps: [
+    { id: "pass", on: "pass", target: ".sk-ab-b", text: "<b>B</b> でパス！",
+      when: () => ball.owner === me, wait: "ボールを持つと、パスを教えるね" },
+  ],
+});
+coach.start();          // 出してよい場面になったら
+coach.emit("pass");     // 人が操作したとき
+coach.tick();           // 毎フレーム
+```
+
+- 段（`steps`）は `on`（進む合図の名前）・`target`（光らせる場所：要素・セレクター・矩形を返す関数）・`when`（いま出せるか）・`wait`（待つ間の文）・`then`（終えたときに呼ぶ）
+- 光る枠と吹き出しはタップを素通りさせます。押せるのは「とばす」だけ
+- 最後まで行くか「とばす」で、次からは出ません。`coach.reset()` でもう一度はじめから
+- どの段で何を教えるか、ほかのモードを鍵にするか、はタイトルごとに決めます
+
 ## オフライン対応（機内モードでも遊べる）
 
 一度オンラインで開いた端末なら、2回目からは機内モードでも起動して遊べます（フィーチャーリスト F1）。
@@ -364,10 +391,10 @@ function importLegacy() {
 ### ゲームの無いページに総合ランキングだけ出す
 
 ```html
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.9.0/kit.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.12.0/kit.css">
 <section id="board"></section>
 <script type="module">
-  import { mountOverallRanking } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.9.0/kit.js";
+  import { mountOverallRanking } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.12.0/kit.js";
   mountOverallRanking(document.getElementById("board"), { gasUrl: "https://script.google.com/macros/s/.../exec", limit: 50 });
 </script>
 ```

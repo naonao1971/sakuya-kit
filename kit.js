@@ -18,6 +18,7 @@ import { createCnp, CNP_DEFS } from "./src/cnp.js";
 import { shareResult, openXIntent } from "./src/share.js";
 import { createCutscene } from "./src/cutscene.js";
 import { pageTitle } from "./src/brand.js";
+import { createCoach, coachDone } from "./src/coach.js";
 import { setupOffline } from "./src/offline.js";
 import { installAudioGuard, resumeAllAudio, trackAudioContext, setPlaybackAudio } from "./src/audio-guard.js";
 import { createScore, createLives, createCheckpoint, createCnpRun, createHud } from "./src/play.js";
@@ -30,7 +31,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.11.0";
+export const VERSION = "0.12.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -38,7 +39,7 @@ installAudioGuard();
 
 const escapeHTML = (t) =>
   String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-export { CNP_DEFS, alpha, openXIntent, pageTitle };
+export { CNP_DEFS, alpha, openXIntent, pageTitle, createCoach, coachDone };
 
 // 総合ランキングだけを表示する（シリーズのポータルページ等、ゲームの無いページ用）。
 //   mountOverallRanking(document.getElementById("board"), { gasUrl, limit: 50 })

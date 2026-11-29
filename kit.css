@@ -1085,3 +1085,43 @@ body.sk-joyhint-on .sk-joyhintcap {
 .sk-community-links .sk-cta {
   text-decoration: none;
 }
+
+/* はじめての人への操作ガイド（src/coach.js・0.12.0）。光る枠と吹き出しはタップを素通りさせる（押せるのは「とばす」だけ）。
+   ポーズや結果の画面（z-index 29〜31）より下、A・B（6）より上 */
+.sk-coach-ring {
+  position: fixed;
+  z-index: 25;
+  pointer-events: none;
+  border: 3px solid #f5c542;
+  border-radius: 14px;
+  box-shadow: 0 0 0 3px rgba(245, 197, 66, 0.35), 0 0 18px rgba(255, 180, 0, 0.6);
+  animation: sk-coach-pulse 1.2s ease-in-out infinite;
+}
+@keyframes sk-coach-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.04); opacity: 0.7; } }
+.sk-coach {
+  position: fixed;
+  z-index: 26;
+  pointer-events: none;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 2px solid #f5c542;
+  border-radius: 12px;
+  background: rgba(10, 14, 26, 0.92);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.5;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+.sk-coach.sk-coach-in { animation: sk-coach-in 0.25s ease-out; }
+@keyframes sk-coach-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.sk-coach-face { flex: none; width: 48px; height: 46px; }
+.sk-coach-body { flex: 1; min-width: 0; }
+.sk-coach-text { margin: 0; word-break: auto-phrase; }
+.sk-coach-text b { color: #f5c542; }
+.sk-coach-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.sk-coach-count { color: #9aa6bd; font-size: 11px; }
+.sk-coach-skip { pointer-events: auto; appearance: none; border: 0; background: none; padding: 2px 4px; color: #9aa6bd; font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
+.sk-coach-foot .sk-coach-count:empty + .sk-coach-skip { display: none; }
+@media (prefers-reduced-motion: reduce) { .sk-coach-ring, .sk-coach.sk-coach-in { animation: none; } }
