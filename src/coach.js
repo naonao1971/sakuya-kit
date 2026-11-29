@@ -14,7 +14,8 @@
 // steps: [{ id, text, on, target, when, wait, then }]
 //   text   : 文（<b> 可）。関数なら毎回呼ぶ
 //   on     : 進む合図の名前（文字列か配列）
-//   target : 光らせる場所。要素・CSS セレクター・{ left, top, width, height } を返す関数のどれか。無ければ枠を出さない
+//   target : 光らせる場所。要素・CSS セレクター・{ left, top, width, height }・それらの配列（同時押し）、またはそれを返す関数。無ければ枠を出さない
+//            要素（ボタン）なら、枠に加えてボタンそのものを点滅させる（.sk-coach-hot）。シリーズのきまり「押すボタンを光らせる」（2026-11-29）
 //   when   : この段をいま出せるか（無ければいつでも）。false の間は wait を出す（wait も無ければ隠す）
 //            合図は、届いた瞬間に when が true か、直前の tick でこの段の案内を出していれば受け付ける
 //            （パスは蹴った「あと」に emit するとボールを持っていないので、そこで止まらないように。2026-11-29）
@@ -46,6 +47,8 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
   let flash = null; // { text, until }：ほめる・おわりの一言
   let shownKey = ""; // いま出している中身（変わったときだけ DOM に触る）
   let readyIndex = -1; // 直前の tick で、案内（when が true）を出していた段
+  let hot = []; // いま光らせているボタン
+  let fitKey = ""; // dock の中で文字を収めた時の中身と大きさ
 
   const ring = document.createElement("div");
   ring.className = "sk-coach-ring";
@@ -84,19 +87,49 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     else if (praise_) flash = { text: praise, until: performance.now() + PRAISE_MS };
   }
 
+  function setHot(els) {
+    if (els.length === hot.length && els.every((e, i) => e === hot[i])) return;
+    for (const e of hot) e.classList.remove("sk-coach-hot");
+    hot = els;
+    for (const e of hot) e.classList.add("sk-coach-hot");
+  }
+
   function hide() {
+    setHot([]);
     if (!ring.hidden) ring.hidden = true;
     if (!bubble.hidden) bubble.hidden = true;
     shownKey = "";
   }
 
-  function rectOf(target) {
-    if (!target) return null;
+  // target を { rect, els } に（els は光らせるボタン）
+  function resolve(target) {
+    if (!target) return { rect: null, els: [] };
     let t = typeof target === "function" ? target() : target;
-    if (typeof t === "string") t = document.querySelector(t);
-    if (!t) return null;
-    const r = t.getBoundingClientRect ? t.getBoundingClientRect() : t;
-    return r && r.width > 0 && r.height > 0 ? r : null;
+    const list = (Array.isArray(t) ? t : [t]).map((x) => (typeof x === "string" ? document.querySelector(x) : x)).filter(Boolean);
+    const els = [], rects = [];
+    for (const x of list) {
+      const r = x.getBoundingClientRect ? x.getBoundingClientRect() : x;
+      if (!r || !(r.width > 0 && r.height > 0)) continue;
+      rects.push(r);
+      if (x instanceof Element) els.push(x);
+    }
+    if (!rects.length) return { rect: null, els: [] };
+    const left = Math.min(...rects.map((r) => r.left)), top = Math.min(...rects.map((r) => r.top));
+    const right = Math.max(...rects.map((r) => r.left + r.width)), bottom = Math.max(...rects.map((r) => r.top + r.height));
+    return { rect: { left, top, width: right - left, height: bottom - top, right, bottom }, els };
+  }
+  const rectOf = (target) => resolve(target).rect;
+
+  // dock の中に文字を収める：まず顔を外し、それでも入らなければ字を小さくする（10px まで）
+  function fitDock(d) {
+    const key = `${shownKey}|${Math.round(d.width)}x${Math.round(d.height)}`;
+    if (key === fitKey) return;
+    fitKey = key;
+    bubble.classList.remove("sk-coach-noface");
+    bubble.style.fontSize = "";
+    if (bubble.scrollHeight <= d.height + 1) return;
+    bubble.classList.add("sk-coach-noface");
+    for (let fs = 12; fs >= 10 && bubble.scrollHeight > d.height + 1; fs -= 0.5) bubble.style.fontSize = `${fs}px`;
   }
 
   function place(r) {
@@ -104,12 +137,14 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     const pad = 6;
     const d = dock ? rectOf(dock) : null;
     bubble.classList.toggle("sk-coach-docked", !!d);
+    if (!d) { bubble.classList.remove("sk-coach-noface"); bubble.style.fontSize = ""; fitKey = ""; }
     if (r) {
       Object.assign(ring.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
       if (ring.hidden) ring.hidden = false;
     } else if (!ring.hidden) ring.hidden = true;
     if (d) {
       Object.assign(bubble.style, { left: `${d.left}px`, top: `${d.top}px`, width: `${d.width}px`, maxHeight: `${d.height}px` });
+      fitDock(d);
       return;
     }
     bubble.style.maxHeight = "";
@@ -129,7 +164,8 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     bubble.style.top = `${top}px`;
   }
 
-  function show(key, text, count, r) {
+  function show(key, text, count, r, els = []) {
+    setHot(els);
     if (key !== shownKey) {
       shownKey = key;
       textEl.innerHTML = text;
@@ -185,7 +221,8 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
       readyIndex = ok ? index : -1;
       const text = ok ? textOf(s.text) : textOf(s.wait);
       if (!text) { hide(); return; }
-      show(`${index}:${ok}:${text}`, text, `${index + 1}/${steps.length}`, ok ? rectOf(s.target) : null);
+      const t = ok ? resolve(s.target) : { rect: null, els: [] };
+      show(`${index}:${ok}:${text}`, text, `${index + 1}/${steps.length}`, t.rect, t.els);
     },
     // もう一度はじめから（設定などから呼ぶ）
     reset() {
