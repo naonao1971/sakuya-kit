@@ -1120,8 +1120,13 @@ body.sk-joyhint-on .sk-joyhintcap {
 .sk-coach-body { flex: 1; min-width: 0; }
 .sk-coach-text { margin: 0; word-break: auto-phrase; }
 .sk-coach-text b { color: #f5c542; }
-.sk-coach-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.sk-coach-foot { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .sk-coach-count { color: #9aa6bd; font-size: 11px; }
 .sk-coach-skip { pointer-events: auto; appearance: none; border: 0; background: none; padding: 2px 4px; color: #9aa6bd; font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
-.sk-coach-foot .sk-coach-count:empty + .sk-coach-skip { display: none; }
+.sk-coach-foot .sk-coach-count:empty ~ button { display: none; }
+.sk-coach-next { pointer-events: auto; appearance: none; margin-left: auto; border: 1px solid #f5c542; border-radius: 999px; background: none; padding: 1px 8px; color: #f5c542; font: inherit; font-size: 11px; cursor: pointer; }
+/* dock：横のパネルなど決まった場所に収める（0.13.0）。顔は上、文は小さめ */
+.sk-coach.sk-coach-docked { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 8px; overflow: hidden; font-size: 12px; line-height: 1.45; }
+.sk-coach-docked .sk-coach-face { width: 36px; height: 34px; align-self: center; }
+.sk-coach-docked .sk-coach-foot { flex-wrap: wrap; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .sk-coach-ring, .sk-coach.sk-coach-in { animation: none; } }
