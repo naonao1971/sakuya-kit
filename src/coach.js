@@ -211,12 +211,14 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     // 毎フレーム呼ぶ
     tick() {
       if (flash && performance.now() > flash.until) flash = null;
-      if (flash && canShow()) {
+      if (flash && canShow() && !document.querySelector(".sk-orientation.visible")) {
         show(`flash:${flash.text}`, flash.text, "", null);
         if (!ring.hidden) ring.hidden = true;
         return;
       }
-      if (stopped || !running || !canShow()) { readyIndex = -1; hide(); return; }
+      // 縦持ちの「横向きにしてね」が出ている間は出さない（光らせる場所が隠れている）
+      const blocked = !!document.querySelector(".sk-orientation.visible");
+      if (stopped || !running || blocked || !canShow()) { readyIndex = -1; hide(); return; }
       const s = steps[index];
       const ok = !s.when || s.when();
       readyIndex = ok ? index : -1;

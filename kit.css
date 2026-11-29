@@ -151,10 +151,11 @@ body.sk-fullscreen .sk-wrap canvas {
 .sk-orientation .sk-orientation-icon {
   font-size: 42px;
 }
-/* キービジュアル付きの縦持ち案内は canvas より縦に長くなるので、canvas の上に重ねず、
+/* 縦持ち案内は canvas より縦に長くなるので、canvas の上に重ねず、
+   （0.13.1〜 キービジュアルが無くても同じ。canvas に重ねると下の操作説明にかぶっていた。2026-11-29 咲耶フットボール）
    canvas を隠して案内そのものをページの流れに置く（下のランキングはスクロールで見られる）。
    位置と大きさは kit.js が canvas に合わせて style に入れるので、ここでは !important で上書きする */
-.sk-orientation.sk-orientation-poster {
+.sk-orientation {
   position: relative;
   left: auto !important;
   top: auto !important;
@@ -162,8 +163,13 @@ body.sk-fullscreen .sk-wrap canvas {
   height: auto !important;
   min-height: 0 !important;
 }
-.sk-wrap:has(.sk-orientation-poster.visible) canvas {
+.sk-wrap:has(.sk-orientation.visible) canvas {
   display: none;
+}
+/* canvas に重ねて置いた部品（START・もどる・タイトル側のモード選びなど）も、案内の間は隠す。
+   canvas を隠すと置き場所がずれて、案内の上からはみ出して見える */
+.sk-wrap:has(.sk-orientation.visible) > :not(.sk-orientation):not(.sk-status) {
+  visibility: hidden !important;
 }
 /* 縦持ち案内のキービジュアル（orientation.image）。画面の幅いっぱい、高さは画面の半分まで */
 .sk-orientation .sk-orientation-img {
