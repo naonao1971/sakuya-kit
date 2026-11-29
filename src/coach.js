@@ -16,6 +16,8 @@
 //   on     : 進む合図の名前（文字列か配列）
 //   target : 光らせる場所。要素・CSS セレクター・{ left, top, width, height } を返す関数のどれか。無ければ枠を出さない
 //   when   : この段をいま出せるか（無ければいつでも）。false の間は wait を出す（wait も無ければ隠す）
+//            合図は、届いた瞬間に when が true か、直前の tick でこの段の案内を出していれば受け付ける
+//            （パスは蹴った「あと」に emit するとボールを持っていないので、そこで止まらないように。2026-11-29）
 //   then   : この段を終えたときに呼ぶ（例：攻撃の練習から守備の練習へ切り替える）
 
 const PRAISE_MS = 1100;
@@ -38,6 +40,7 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
   let running = false;
   let flash = null; // { text, until }：ほめる・おわりの一言
   let shownKey = ""; // いま出している中身（変わったときだけ DOM に触る）
+  let readyIndex = -1; // 直前の tick で、案内（when が true）を出していた段
 
   const ring = document.createElement("div");
   ring.className = "sk-coach-ring";
@@ -131,7 +134,8 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
       const s = steps[index];
       if (!s) return;
       const on = Array.isArray(s.on) ? s.on : [s.on];
-      if (!on.includes(name) || (s.when && !s.when())) return;
+      if (!on.includes(name) || (s.when && readyIndex !== index && !s.when())) return;
+      readyIndex = -1;
       index++;
       store.set(STEP, String(index));
       if (s.then) s.then();
@@ -146,9 +150,10 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
         if (!ring.hidden) ring.hidden = true;
         return;
       }
-      if (stopped || !running || !canShow()) { hide(); return; }
+      if (stopped || !running || !canShow()) { readyIndex = -1; hide(); return; }
       const s = steps[index];
       const ok = !s.when || s.when();
+      readyIndex = ok ? index : -1;
       const text = ok ? textOf(s.text) : textOf(s.wait);
       if (!text) { hide(); return; }
       show(`${index}:${ok}:${text}`, text, `${index + 1}/${steps.length}`, ok ? rectOf(s.target) : null);
@@ -158,6 +163,7 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
       store.set(DONE, "0");
       store.set(STEP, "0");
       index = 0;
+      readyIndex = -1;
       stopped = false;
       flash = null;
     },
