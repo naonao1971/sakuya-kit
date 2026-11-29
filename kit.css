@@ -1114,14 +1114,28 @@ body.sk-joyhint-on .sk-joyhintcap {
   line-height: 1.5;
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
 }
+/* display: flex より hidden を優先する（ガイドが終わっても吹き出しが残っていた。2026-11-29） */
+.sk-coach[hidden], .sk-coach-ring[hidden] { display: none !important; }
 .sk-coach.sk-coach-in { animation: sk-coach-in 0.25s ease-out; }
 @keyframes sk-coach-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .sk-coach-face { flex: none; width: 48px; height: 46px; }
 .sk-coach-body { flex: 1; min-width: 0; }
 .sk-coach-text { margin: 0; word-break: auto-phrase; }
 .sk-coach-text b { color: #f5c542; }
-.sk-coach-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.sk-coach-foot { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .sk-coach-count { color: #9aa6bd; font-size: 11px; }
 .sk-coach-skip { pointer-events: auto; appearance: none; border: 0; background: none; padding: 2px 4px; color: #9aa6bd; font: inherit; font-size: 11px; text-decoration: underline; cursor: pointer; }
-.sk-coach-foot .sk-coach-count:empty + .sk-coach-skip { display: none; }
-@media (prefers-reduced-motion: reduce) { .sk-coach-ring, .sk-coach.sk-coach-in { animation: none; } }
+.sk-coach-foot .sk-coach-count:empty ~ button { display: none; }
+.sk-coach-next { pointer-events: auto; appearance: none; margin-left: auto; border: 1px solid #f5c542; border-radius: 999px; background: none; padding: 1px 8px; color: #f5c542; font: inherit; font-size: 11px; cursor: pointer; }
+/* dock：横のパネルなど決まった場所に収める（0.13.0）。顔は上、文は小さめ */
+.sk-coach.sk-coach-docked { box-sizing: border-box; background: rgb(10, 14, 26); flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 8px; overflow: hidden; font-size: 12px; line-height: 1.45; }
+.sk-coach-docked .sk-coach-face { width: 36px; height: 34px; align-self: center; }
+.sk-coach-docked .sk-coach-foot { flex-wrap: wrap; gap: 4px; }
+.sk-coach-docked.sk-coach-noface .sk-coach-face { display: none; }
+/* 押すボタンそのものを光らせる（シリーズのきまり。0.13.0） */
+.sk-coach-hot { animation: sk-coach-hot 0.9s ease-in-out infinite !important; }
+@keyframes sk-coach-hot {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(245, 197, 66, 0.9), 0 0 10px 2px rgba(255, 190, 40, 0.6); filter: brightness(1); }
+  50% { box-shadow: 0 0 0 5px rgba(255, 220, 90, 1), 0 0 26px 10px rgba(255, 190, 40, 0.85); filter: brightness(1.35); }
+}
+@media (prefers-reduced-motion: reduce) { .sk-coach-ring, .sk-coach.sk-coach-in { animation: none; } .sk-coach-hot { animation: none !important; box-shadow: 0 0 0 4px #f5c542 !important; } }
