@@ -114,10 +114,12 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `controls.stickUpButton` | なし | スティックを上に倒したときに押すボタンの id（ジャンプ等） |
 | `controls.rightHalfButton` | なし | 画面の右半分を押している間押すボタンの id |
 | `controls.autoFire` | なし | 下の「自動連射」を参照 |
-| `controls.muteKey` | `"KeyM"` | 音の切り替えキー |
+| `controls.muteKey` | `"KeyM"` | 音の切り替えキー（🎵 があるタイトルでは効果音と BGM をいっしょに切り替える） |
 | `controls.buttons` | `[]` | `{ id, label, ariaLabel, keys, primary, onPress, onRelease }`。右端から並ぶ |
 | `controls.toggles` | `[]` | 長押しトグル `{ id, name, label, labelOff, value, onChange }` |
 | `controls.mute` / `controls.fullscreen` | `true` | 🔊 と ⛶ のトグル |
+| `controls.music` | `bgm` を渡したとき `true` | BGM だけのオン/オフ（🎵）。`kit.bgm.play` を自分で呼ぶタイトルは `true` にする。下の「BGM」を参照 |
+| `bgm` | なし | 画面ごとの曲 `{ title, playing, over, volume }`。下の「BGM」を参照 |
 | `share` | なし | `{ when: "clear" \| "always", text(result), image?(result) → canvas, fileName?, url? }` |
 | `orientation` | なし | `{ image }` 縦持ち案内にキービジュアルを出す（タイトルと「横向きにしてね」の間）|
 | `startAnchor` | 下端中央 | スタートボタンを置く canvas 座標 `{ x, y }` |
@@ -133,7 +135,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 
 ### フック
 
-`onStart`、`onGameOver(result)`、`onPause(paused)`、`onMute(muted)`、`onInputReset`、
+`onStart`、`onGameOver(result)`、`onPause(paused)`、`onMute(muted)`（効果音）、`onBgmMute(muted)`、`onInputReset`、
 `onStartGesture`（スタートのタップの中で同期的に呼ばれる。動画の解錠などに使う）、
 `onKeyDown(e)`（`false` を返すと kit のキー処理を止める）
 
@@ -148,6 +150,8 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `kit.input.axis()` | キー、スティック、ジャイロを合成した `{ x, y }`（各 -1..1） |
 | `kit.input.up` など / `stickX` / `gyroX` / `buttons[id]` | 生の入力値 |
 | `kit.sfx` | `tone()`、`noise()`、定番音 `shot` `hit` `pickup` `bonus` `explode` `stage` `gameOver` `clear` |
+| `kit.bgm` | `play(曲)`、`stop()`、`setRate(速さ)`、`setVolume(0..1)`、`playing`、`muted`。下の「BGM」を参照 |
+| `kit.setSound(on)` / `kit.setMusic(on)` | 効果音 / BGM のオン・オフ（端末に覚える） |
 | `kit.retro` | `colors`、`font(px)`、`blinkOn()`、`panel()`、`frame()`、`titleText()`、`caption()`、`crt()` |
 | `kit.cnp` | `chars`（`id` `label` `hue` `no` `img` `ready`）、`draw(ctx, ch, x, y, size)`、`byNo(no)` |
 | `kit.buttonEl(id)` | 画面のボタン要素（溜め表示などで見た目を変えるとき） |
@@ -156,6 +160,67 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `kit.gyro` | ジャイロ無効なら `null`。`active`、`recalibrate()`、`toggle()` |
 | `kit.ranking` | `load()`、`loadOverall(force)`、`setTab("game" \| "overall")`、`records`、`overall` |
 | `kit.cutscene` | `playing`、`kind`（`"clear"` / `"gameOver"` / `null`）、`skip()`、`videos` |
+
+## BGM（0.14.0〜）
+
+曲のファイルは置かず、ブラウザの中で音を作ります。**曲そのもの（音符）はタイトルに書き、流す係は kit** です。
+2026-11-30、咲耶フットボールのタイトル曲を入れたとき、ほかの3作（ディグ・ジャンプバグ・Nounラリー）もそれぞれ同じ仕組みを自分で書いていたので kit にまとめました。
+
+kit が受け持つこと:
+
+- 流す・止める。ふわっと入って、すっと消える
+- ポーズ・別のアプリ（タブ）・縦持ちの案内・演出動画の間は止め、戻ったら**続きから**流す
+- ブラウザは画面に触るまで音を出せないので、曲を流したい画面で最初に触ったときに鳴らし始める（タイトル画面の BGM）
+- 効果音とは別の音量と、**BGM だけのオン/オフ**（🎵 / ⚙ の「BGM」。端末に覚える）。M キーは両方をいっしょに切り替える
+- 今まで 🔊 を切っていた人は、BGM も切った状態から始まる（設定を引き継ぐ）
+
+### 曲の作り方は2種類
+
+```js
+import { createKit, loopSong, seqSong } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.14.0/kit.js";
+
+// 1) loopSong … 1周ぶんを最初にまるごと作って、くり返す。つなぎ目で途切れない（こだまも頭へ回り込む）。
+//    ドラムやこだまを重ねた厚い曲向き。作るのは画面が落ち着いた後の空き時間（30秒の曲で 0.2 秒ほど）
+const TITLE = loopSong({
+  bpm: 128, bars: 16, volume: 0.3,
+  write(m) {
+    // m.note(秒, ノート番号, 長さ, { wave, duty, gain, a, r, decay, echo })
+    // m.kick(秒) / m.snare(秒, 強さ) / m.hat(秒, 強さ)、m.put(秒, 長さ, 強さ, 波, 音量の形) で何でも
+    // m.E8（8分音符の秒）・m.S16・m.BEAT・m.BAR・m.at(小節, 8分の何個目)
+    m.note(m.at(0), 60, m.E8 * 2, { wave: "square", duty: 0.25, gain: 0.05 });
+    m.kick(m.at(0));
+  },
+});
+
+// 2) seqSong … 1ステップずつ少し先まで予約して鳴らす。プレイ中にテンポや調を変えられる
+const PLAY = seqSong({
+  steps: 32,                                  // 何ステップで1周か
+  stepDur: () => (fuel < 25 ? 0.098 : 0.132), // 1ステップの秒。関数なら毎回読み直す
+  volume: 1,
+  step(i, m) {
+    // m.t（鳴らす時刻）・m.dur（このステップの長さ）・m.hz(ノート番号)
+    if (LEAD[i]) m.tone({ midi: LEAD[i], dur: m.dur * 0.9, type: "square", gain: 0.05 });
+    if (i % 2) m.noise({ dur: 0.035, gain: 0.03, filterFrom: 9000, filterTo: 6000 });
+  },
+});
+
+const kit = createKit({
+  // 画面ごとに kit が切り替える。null は止める。書いていない画面ではタイトルが自由に流せる
+  bgm: { title: TITLE, playing: PLAY, over: null },
+  // ...
+});
+
+// 自分で切り替えるとき（ステージで曲を変える、ボス戦、など）
+kit.bgm.play(BOSS);                // 同じ曲が流れていれば何もしない
+kit.bgm.play(PLAY, { restart: true }); // 頭から
+kit.bgm.stop();                    // 止める（次の play は頭から）
+kit.bgm.setRate(1.12);             // 速く。seqSong は音の高さそのまま、loopSong は高さも上がる
+```
+
+- `m.tone` の `env` は `"pluck"`（既定。`kit.sfx.tone` と同じ、すぐ立ち上がって減る）と `"gate"`（同じ大きさでのばす）
+- `loopSong(...).render()` は1周ぶんの音（`Float32Array`）を返す。Node でも動くので、曲の比較や書き出しに使える
+- 音量の目安：BGM の線は `kit.bgm.volume`（既定 0.5、効果音の線と同じ）で、その中で曲ごとに `volume` を掛ける。BGM は効果音より控えめに
+- 曲はゲームの雰囲気に合わせてタイトルごとに作る。元ネタの曲をそのまま写さない（作風だけ寄せたオリジナルにする）
 
 ## 自動連射
 

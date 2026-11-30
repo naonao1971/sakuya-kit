@@ -74,7 +74,7 @@ sakuya-kit も手元に clone しておく（プレイテストで CDN の代わ
 企画書の残りを入れる。順番は、遊びに近いものから:
 
 1. ステージ・敵・難易度の流れ、CNP 11体の出し方（全員そろえるとボーナス、など）
-2. HUD（`kit.hud`）、効果音（定番は `kit.sfx`、固有の音だけ自前）、BGM（任意）
+2. HUD（`kit.hud`）、効果音（定番は `kit.sfx`、固有の音だけ自前）、BGM（任意。曲は `loopSong` / `seqSong` でタイトルに書き、流すのは `createKit` の `bgm` か `kit.bgm.play`。README の「BGM」）
 3. 結果画面の飾り（`resultScreen.decorate`：ボーナスの内訳・救出した CNP）
 4. 演出動画（任意。利用者が mp4 を用意したら `cutscenes` に渡すだけ）
 5. シェア（`share`。文言とハッシュタグ、1200x675 のカード絵は任意）

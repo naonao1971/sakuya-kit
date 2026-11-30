@@ -9,6 +9,7 @@
 // 破壊的変更ならメジャー番号を上げる（各タイトルはバージョン固定で読んでいる）。
 import { injectDom } from "./src/dom.js";
 import { createSfx } from "./src/sfx.js";
+import { createBgm, loopSong, seqSong, createWriter, hz } from "./src/bgm.js";
 import { createGyro } from "./src/gyro.js";
 import { createStick } from "./src/stick.js";
 import { bindPress, bindHold } from "./src/buttons.js";
@@ -31,7 +32,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.13.1";
+export const VERSION = "0.14.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -40,6 +41,8 @@ installAudioGuard();
 const escapeHTML = (t) =>
   String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export { CNP_DEFS, alpha, openXIntent, pageTitle, createCoach, coachDone };
+// BGM の曲を作る道具（src/bgm.js）。曲そのものはタイトルに書き、kit.bgm.play(曲) か createKit の bgm で流す
+export { loopSong, seqSong, createWriter, hz };
 
 // 総合ランキングだけを表示する（シリーズのポータルページ等、ゲームの無いページ用）。
 //   mountOverallRanking(document.getElementById("board"), { gasUrl, limit: 50 })
@@ -98,6 +101,9 @@ export function createKit(cfg) {
     gyro: false,
     gyroSensitivity: 0.55,
     mute: true,
+    // BGM だけのオン/オフ（🎵）。既定は createKit に bgm を渡したときだけ出す。
+    // kit.bgm.play を自分で呼ぶタイトルは true にする
+    music: !!cfg.bgm,
     fullscreen: true,
     keys: DEFAULT_KEYS,
     buttons: [],
@@ -192,6 +198,21 @@ export function createKit(cfg) {
   };
 
   const sfx = createSfx();
+  // BGM（src/bgm.js）。ポーズ中・縦持ちの案内中・ページが裏にあるとき・演出動画の間は止め、戻ったら続きから流す
+  const bgm = createBgm({
+    sfx,
+    canPlay: () =>
+      !document.hidden && !(phase === "playing" && paused) && !orientationBlocked && !(activeCutscene && activeCutscene.isPlaying()),
+  });
+  // 画面ごとの曲。{ title, playing, over } のうち書いたものだけ kit が切り替える（null は止める）。
+  // 書いていない画面では、タイトルが kit.bgm.play / stop で好きに流せる
+  const bgmScenes = cfg.bgm || null;
+  function bgmScene(ph) {
+    if (!bgmScenes || !(ph in bgmScenes)) return;
+    if (bgmScenes[ph]) bgm.play(bgmScenes[ph]);
+    else bgm.stop();
+  }
+  if (bgmScenes && typeof bgmScenes.volume === "number") bgm.setVolume(bgmScenes.volume);
   const retro = createRetro(canvas, () => frame);
   const cnp = cfg.cnp ? createCnp() : null;
   const cnpRun = cnp ? createCnpRun(cnp) : null;
@@ -537,40 +558,79 @@ export function createKit(cfg) {
     });
   }
 
-  // 音のオン/オフ。🔊 の長押しと M キーのどちらからでも。設定はこの端末に残す
+  // 音のオン/オフ。🔊 の長押しと M キーのどちらからでも。設定はこの端末に残す。
+  // BGM を使うタイトル（controls.music）では、効果音 🔊 と BGM 🎵 を別々に切り替えられる
+  // （電車の中では BGM だけ消したい、など。2026-11-30 なおなお「効果音とBGMは分けた方が良い」）。
+  // M キーは両方をいっしょに切り替える
   const MUTE_KEY = "sakuya-kit:mute";
+  const MUSIC_KEY = "sakuya-kit:bgm-mute";
+  const musicUi = !!controls.music;
   let soundToggle = null;
+  let musicToggle = null;
   try {
-    sfx.setMuted(localStorage.getItem(MUTE_KEY) === "1");
+    const sfxOff = localStorage.getItem(MUTE_KEY) === "1";
+    sfx.setMuted(sfxOff);
+    // BGM の設定がまだ無い人は、今までの 🔊（効果音・BGM）の設定を引き継ぐ
+    const m = localStorage.getItem(MUSIC_KEY);
+    bgm.setMuted(musicUi && m !== null ? m === "1" : sfxOff);
   } catch (e) {
     /* 保存できない環境では毎回オン */
   }
-  async function setSound(on) {
-    setPlaybackAudio(on); // 消音モードでも鳴らす扱いは、音がオンの間だけ
-    await sfx.unlock(); // オンに戻した直後から鳴るよう、ここでも起こしておく
-    sfx.setMuted(!on);
+  const anySoundOn = () => !sfx.muted || !bgm.muted;
+  function save(key, off) {
     try {
-      localStorage.setItem(MUTE_KEY, on ? "0" : "1");
+      localStorage.setItem(key, off ? "1" : "0");
     } catch (e) {
       /* 無視 */
     }
+  }
+  async function setSound(on) {
+    setPlaybackAudio(on || (musicUi && !bgm.muted)); // 消音モードでも鳴らす扱いは、音がオンの間だけ
+    await sfx.unlock(); // オンに戻した直後から鳴るよう、ここでも起こしておく
+    trackAudioContext(sfx.ctx);
+    sfx.setMuted(!on);
+    save(MUTE_KEY, !on);
+    if (!musicUi) bgm.setMuted(!on); // 🎵 が無いタイトルでは、🔊 が BGM もいっしょに切り替える
     if (soundToggle) soundToggle.set(on);
     for (const cs of Object.values(cutscenes)) cs.syncMuted(); // 再生中の演出動画にも即反映
     emit("mute", !on);
     status(on ? "効果音: オン" : "効果音: オフ");
     if (on) sfx.pickup(); // 音量の確認用に一発鳴らす
   }
+  async function setMusic(on) {
+    setPlaybackAudio(on || !sfx.muted);
+    await sfx.unlock();
+    trackAudioContext(sfx.ctx);
+    bgm.setMuted(!on);
+    save(MUSIC_KEY, !on);
+    if (musicToggle) musicToggle.set(on);
+    emit("bgmMute", !on);
+    status(on ? "BGM: オン" : "BGM: オフ");
+  }
   if (controls.mute) {
+    const name = musicUi ? "効果音" : "効果音・BGM";
     soundToggle = addToggle({
       id: "sound",
-      name: "効果音・BGM",
+      name,
       label: "🔊",
       labelOff: "🔇",
-      ariaOn: "効果音:オン(長押しでオフ)",
-      ariaOff: "効果音:オフ(長押しでオン)",
+      ariaOn: `${name}:オン(長押しでオフ)`,
+      ariaOff: `${name}:オフ(長押しでオン)`,
       value: !sfx.muted,
       onChange: (on) => setSound(on),
     });
+    if (musicUi) {
+      musicToggle = addToggle({
+        id: "music",
+        name: "BGM",
+        label: "🎵",
+        labelOff: "🔕",
+        ariaOn: "BGM:オン(長押しでオフ)",
+        ariaOff: "BGM:オフ(長押しでオン)",
+        value: !bgm.muted,
+        onChange: (on) => setMusic(on),
+      });
+    }
   }
 
   let fsToggle = null;
@@ -866,7 +926,11 @@ export function createKit(cfg) {
       return;
     }
     if (controls.muteKey && e.code === controls.muteKey && !e.repeat) {
-      setSound(sfx.muted);
+      if (musicUi) {
+        const on = !anySoundOn();
+        setSound(on);
+        setMusic(on);
+      } else setSound(sfx.muted);
       e.preventDefault();
     } else if (af && af.key && e.code === af.key && !e.repeat) {
       if (phase === "playing" && !paused) setAutoFire(!autoFireOn);
@@ -913,7 +977,7 @@ export function createKit(cfg) {
     starting = true;
     try {
       // iPad・iPhone の消音モードでもゲームの音が鳴るよう、メディア再生として扱ってもらう（音がオンのときだけ）
-      setPlaybackAudio(!sfx.muted);
+      setPlaybackAudio(anySoundOn());
       const audio = sfx.unlock();
       trackAudioContext(sfx.ctx);
       // 演出動画もユーザー操作が必要なので、ここが唯一の解錠点（読み込みもここから始まる）。
@@ -959,6 +1023,7 @@ export function createKit(cfg) {
     if (cnpRun) cnpRun.reset();
     autoFireTimer = 0;
     phase = "playing";
+    bgmScene("playing");
     if (!gyro || !gyro.active) {
       status(cfg.help && cfg.help.playing ? cfg.help.playing : isMobile ? "画面の左側を押したまま倒すと移動できます" : "");
     }
@@ -980,6 +1045,7 @@ export function createKit(cfg) {
     };
     phase = "over";
     paused = false;
+    bgmScene("over");
     resetInputs();
     status("");
     // 音は動画側を使う。動画が無い/間に合わない/再生できないときだけジングルを鳴らす
@@ -1091,6 +1157,7 @@ export function createKit(cfg) {
   let last = 0;
   function loop(ts) {
     requestAnimationFrame(loop);
+    bgm.sync();
     if (!Number.isFinite(ts)) ts = last || 0;
     if (!last) last = ts;
     let elapsed = ts - last;
@@ -1180,6 +1247,8 @@ export function createKit(cfg) {
       toggle: () => setAutoFire(!autoFireOn),
     },
     setSound,
+    setMusic,
+    bgm,
     cutscene: {
       get playing() {
         return !!activeCutscene && activeCutscene.isPlaying();
@@ -1210,6 +1279,16 @@ export function createKit(cfg) {
       return orientationBlocked;
     },
   };
+
+  // ブラウザは画面に触るまで音を出せない。BGM を流したい画面（タイトルなど）では、最初に触ったときに鳴らし始める
+  function bgmGesture() {
+    if (!bgm.song || bgm.muted || (sfx.ctx && sfx.ctx.state === "running")) return;
+    setPlaybackAudio(anySoundOn());
+    sfx.unlock();
+    trackAudioContext(sfx.ctx);
+  }
+  for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, bgmGesture, { capture: true, passive: true });
+  bgmScene("title");
 
   ranking.load();
   requestAnimationFrame(loop);
