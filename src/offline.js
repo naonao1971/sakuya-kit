@@ -8,13 +8,16 @@
 // 手元の kit（demo など）から読んだときは何もしない。
 // kit のファイル（jsDelivr の sakuya-kit@<版>/ 以下）。ページの読み込みの記録（performance）に
 // 載らないことがある（Safari のメモリやディスクの一時保存から出たときなど）ので、名指しで保存させる
+// src/ にファイルを足したら、ここにも足す（kit.js が読むファイルが1つでも欠けると、機内モードで開けない）
 const KIT_FILES = [
   "kit.js",
   "kit.css",
   "src/audio-guard.js",
+  "src/bgm.js",
   "src/brand.js",
   "src/buttons.js",
   "src/cnp.js",
+  "src/coach.js",
   "src/cutscene.js",
   "src/dom.js",
   "src/fullscreen.js",

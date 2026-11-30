@@ -177,7 +177,7 @@ kit が受け持つこと:
 ### 曲の作り方は2種類
 
 ```js
-import { createKit, loopSong, seqSong } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.14.0/kit.js";
+import { createKit, loopSong, seqSong } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.14.1/kit.js";
 
 // 1) loopSong … 1周ぶんを最初にまるごと作って、くり返す。つなぎ目で途切れない（こだまも頭へ回り込む）。
 //    ドラムやこだまを重ねた厚い曲向き。作るのは画面が落ち着いた後の空き時間（30秒の曲で 0.2 秒ほど）
