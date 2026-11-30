@@ -367,8 +367,11 @@ export function createBgm({ sfx, canPlay = () => true }) {
       if (B.bus) B.bus.gain.value = B.muted ? 0 : B.volume;
     },
     // 速さ。1 がふつう。loopSong は音の高さもいっしょに上がる（レコードを速く回すのと同じ）。seqSong は高さはそのまま
+    // 毎フレーム呼んでもよい（同じ速さなら何もしない）
     setRate(r) {
-      B.rate = r > 0 ? r : 1;
+      r = r > 0 ? r : 1;
+      if (r === B.rate) return;
+      B.rate = r;
       if (B.voice) B.voice.setRate(B.rate);
     },
     sync,
