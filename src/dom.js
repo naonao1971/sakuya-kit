@@ -18,9 +18,11 @@ function el(html) {
 // 結果画面のいちばん下：公式LINEへの感想と、開発ボード（naoblock.com/dev/）のこのゲームの欄への入口（0.9.0）
 // community: false で出さない。devBoard に URL を渡すと行き先を変えられる（false でボードのリンクだけ消す）
 const LINE_URL = "https://line.me/R/ti/p/@134wkonl";
+const boardUrl = (cfg) =>
+  cfg.devBoard === false ? "" : typeof cfg.devBoard === "string" ? cfg.devBoard : `https://naoblock.com/dev/?p=${encodeURIComponent(cfg.gameId || "")}`;
 function communityHTML(cfg) {
   if (cfg.community === false) return "";
-  const board = cfg.devBoard === false ? "" : typeof cfg.devBoard === "string" ? cfg.devBoard : `https://naoblock.com/dev/?p=${encodeURIComponent(cfg.gameId || "")}`;
+  const board = boardUrl(cfg);
   return `<div class="sk-community">
         <p class="sk-community-msg">💬 感想や「こんなふうにしてほしい」は、公式LINEのトークへ</p>
         <div class="sk-community-links">
@@ -51,6 +53,18 @@ export function injectDom(cfg, canvas) {
   // 左上の「← もどる」。行き先とラベルは kit.js が決める
   const back = el(`<a class="sk-back" style="display:none"></a>`);
   wrap.appendChild(back);
+
+  // 結果画面の右下：感想（公式LINE）と開発ボードへの入口（0.15.0）。ランキングの下は、横向きのスマホだと
+  // canvas が画面いっぱいでスクロールしないと見えないため、結果画面の canvas に重ねる。community: false で出さない
+  let feedback = null;
+  if (cfg.community !== false) {
+    const board = boardUrl(cfg);
+    feedback = el(`<div class="sk-feedback" style="display:none">
+      <a class="sk-feedback-btn sk-feedback-line" href="${LINE_URL}" target="_blank" rel="noopener">💬 感想を送る</a>
+      ${board ? `<a class="sk-feedback-btn sk-feedback-board" href="${escapeHTML(board)}" target="_blank" rel="noopener" aria-label="開発ボード：次に何ができる？">🛠 次は？</a>` : ""}
+    </div>`);
+    wrap.appendChild(feedback);
+  }
 
   const start = el(`<button class="sk-start" type="button">${escapeHTML(cfg.startLabel || "スタート")}</button>`);
   wrap.appendChild(start);
@@ -182,6 +196,7 @@ export function injectDom(cfg, canvas) {
     orientation,
     pause,
     back,
+    feedback,
     start,
     status,
     fsPlay,

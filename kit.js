@@ -32,7 +32,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.14.1";
+export const VERSION = "0.15.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -710,6 +710,7 @@ export function createKit(cfg) {
   const startAnchor = cfg.startAnchor || { x: canvas.width / 2, y: canvas.height - 34 };
   let startShown = false;
   let backShown = false;
+  let feedbackShown = false;
   let pauseShown = null;
   let padShown = null;
 
@@ -729,6 +730,11 @@ export function createKit(cfg) {
   function positionBack() {
     dom.back.style.left = `${canvas.offsetLeft + 8}px`;
     dom.back.style.top = `${canvas.offsetTop + 8}px`;
+  }
+  function positionFeedback() {
+    // canvas の右下（transform で自分の右下を合わせる）
+    dom.feedback.style.left = `${canvas.offsetLeft + canvas.offsetWidth - 8}px`;
+    dom.feedback.style.top = `${canvas.offsetTop + canvas.offsetHeight - 8}px`;
   }
   function positionPause() {
     const rect = canvas.getBoundingClientRect();
@@ -754,6 +760,7 @@ export function createKit(cfg) {
   function repositionAll() {
     if (startShown) positionStart();
     if (backShown) positionBack();
+    if (feedbackShown) positionFeedback();
     if (pauseShown) positionPause();
     if (padShown) positionPad();
     if (orientationBlocked) positionOrientation();
@@ -798,6 +805,15 @@ export function createKit(cfg) {
       dom.back.style.display = showBack ? "" : "none";
       if (showBack) positionBack();
       backShown = showBack;
+    }
+
+    // 結果画面の右下に、感想と開発ボードへの入口。演出動画の間・縦持ちの案内の間は出さない
+    const showFeedback = !!dom.feedback && phase === "over" && showStart && !orientationBlocked;
+    if (showFeedback !== feedbackShown) {
+      dom.feedback.style.display = showFeedback ? "" : "none";
+      if (showFeedback) positionFeedback();
+      dom.leaderboard.classList.toggle("sk-community-off", showFeedback);
+      feedbackShown = showFeedback;
     }
 
     const showPause = phase === "playing";
