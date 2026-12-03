@@ -96,7 +96,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `overall` | `true` | ランキングに「このゲーム / 総合」のタブを出す |
 | `overallLink` | `"https://naoblock.jp/#board"` | 総合タブの下に出す「総合ランキングをぜんぶ見る」の行き先（`?from=<gameId>` が付く）。`false` で入口を出さず、従来どおり TOP10 を出す |
 | `overallPreview` | `3` | `overallLink` があるとき、総合タブに出す人数 |
-| `community` | `true` | 結果画面のいちばん下に「感想は公式LINEのトークへ」と［公式LINEで送る］［🛠 開発ボード］を出す。`false` で出さない（0.9.0〜） |
+| `community` | `true` | 結果画面の canvas の右下に［💬 感想を送る］［🛠 次は？］（公式LINEと開発ボード）を出す。タイトル画面では、ランキングのいちばん下に「感想は公式LINEのトークへ」と［公式LINEで送る］［🛠 開発ボード］を出す。`false` でどちらも出さない（0.9.0〜。結果画面の右下は 0.15.0〜） |
 | `devBoard` | `"https://naoblock.com/dev/?p=<gameId>"` | 開発ボードのボタンの行き先。`false` でボードのボタンだけ消す（0.9.0〜） |
 | `back` | `true` | タイトル・結果画面で canvas の左上に出す「← もどる」。別のページから来ていればそこへ戻り、戻り先がなければ（新しいタブ・ホーム画面から起動・URL を直接開いた）`https://naoblock.jp/?from=<gameId>` へ。文字列ならその URL へ、`false` で出さない |
 | `cnp` | `false` | `true` で `kit.cnp` を使えるようにし、ランキングに救出ロスターを出す。権利表記のフッターも出る |
@@ -177,7 +177,7 @@ kit が受け持つこと:
 ### 曲の作り方は2種類
 
 ```js
-import { createKit, loopSong, seqSong } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.14.1/kit.js";
+import { createKit, loopSong, seqSong } from "https://cdn.jsdelivr.net/gh/naonao1971/sakuya-kit@0.15.0/kit.js";
 
 // 1) loopSong … 1周ぶんを最初にまるごと作って、くり返す。つなぎ目で途切れない（こだまも頭へ回り込む）。
 //    ドラムやこだまを重ねた厚い曲向き。作るのは画面が落ち着いた後の空き時間（30秒の曲で 0.2 秒ほど）

@@ -1069,6 +1069,36 @@ body.sk-joyhint-on .sk-joyhintcap {
   color: var(--gold);
 }
 
+/* 結果画面の canvas の右下：感想（公式LINE）と開発ボードへの入口（0.15.0。kit.js が位置を決める） */
+.sk-feedback {
+  position: absolute;
+  z-index: 7;
+  display: flex;
+  gap: 6px;
+  transform: translate(-100%, -100%);
+}
+.sk-feedback-btn {
+  padding: 5px 8px;
+  border-radius: var(--radius);
+  border: 2px solid var(--gold);
+  background: var(--panel);
+  color: var(--gold);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: var(--bevel-up);
+  touch-action: manipulation;
+}
+.sk-feedback-btn:active {
+  box-shadow: var(--bevel-down);
+  transform: translateY(2px);
+}
+/* 結果画面では、いちばん下の同じ入口は出さない（二重にならないように） */
+.sk-leaderboard.sk-community-off .sk-community { display: none; }
+
 /* 結果画面のいちばん下：公式LINEへの感想と、開発ボードへの入口（0.9.0） */
 .sk-community {
   margin: 18px 0 0;
