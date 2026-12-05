@@ -537,6 +537,13 @@ body.sk-joyhint-on .sk-joyhintcap {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* 行に足すもの（createRanking の rowExtra。サムネなど）。ニックネームの前に並ぶ */
+.sk-lb-extra {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  margin-right: 6px;
+}
 /* 2段目: クリア / 進行度 / CNP の体数 */
 .sk-lb-sub {
   grid-column: 1 / -1;

@@ -12,7 +12,9 @@
  *  _games   : タイトルの一覧（このシートだけ手で編集する）
  *             gameId | タイトル | シート名 | 総合に含める | スコア上限
  *             スコア上限を超える記録（と負の値）は受け付けない（空欄なら上限なし）。
- *             初めてスコアが登録されたタイトルは自動で行が足される（総合には含めない状態で）。
+ *             ここに無い gameId の記録は受け付けない（"invalid game"）。新しいタイトルを足すときは、
+ *             先にここへ1行書く（2026-12-06 から。前は初めての記録で自動で行が足されていたので、
+ *             だれでも好きな名前でシートを作れてしまった）。
  *             総合ランキングに入れるときは「総合に含める」を TRUE にする。
  *             デモやテスト用のタイトルは FALSE のままにしておく。
  *             ここを書き換えても再デプロイは要らない。
@@ -21,6 +23,8 @@
  *             シート（列の並びや名前が少し違う）をそのままコピーして使える。
  *             見出しの読み替え: 踏破率/進行度 → 進行度、回収CNP/救出数 → 回収CNP
  *  "_" で始まるシートはスコアのシートとして扱わない。
+ *  「ステージ」列：どのステージ（コース・絵など）の記録か。ゲームが送ってきたときだけ入る。
+ *             送らないゲーム・古い kit のゲームは空のまま（今までどおり入る・並ぶ）。
  *
  * game を付けない(旧版の)リクエストは "ranking" シート（咲耶スクランブル）を使うので、
  * 既存のデータと旧版のページはそのまま動く。
@@ -58,7 +62,7 @@ const INITIAL_GAMES = [
 ];
 const LEGACY_SHEET = "ranking"; // game を付けない旧版リクエストの行き先
 // 記録ID: ゲームが記録ごとに付ける番号。オフラインでためた記録を送り直したとき、二重に入れないために使う（F2）
-const HEADERS = ["スコア", "ニックネーム", "X ID", "登録日時", "端末", "救出キャラ", "回収CNP", "クリア", "進行度", "記録ID"];
+const HEADERS = ["スコア", "ニックネーム", "X ID", "登録日時", "端末", "救出キャラ", "回収CNP", "クリア", "進行度", "記録ID", "ステージ"];
 // 見出しの読み替え（旧版の各タイトルのシートの見出し → 共通の名前）
 const HEADER_ALIASES = { 踏破率: "進行度", 救出数: "回収CNP" };
 const FIELD_OF = {
@@ -72,6 +76,7 @@ const FIELD_OF = {
   クリア: "cleared",
   進行度: "progress",
   記録ID: "rid",
+  ステージ: "stage",
 };
 const MAX_RECORDS_RETURNED = 100;
 const MAX_OVERALL_RETURNED = 100;
@@ -112,8 +117,8 @@ function readGames_() {
     });
 }
 
-// gameId → { id, title, sheet, overall }。未登録なら null（不正なIDも null）
-function resolveGame_(game, autoRegister) {
+// gameId → { id, title, sheet, overall }。_games に無い・不正な ID は null
+function resolveGame_(game) {
   const g = String(game || "").trim();
   const games = readGames_();
   if (!g) {
@@ -125,12 +130,7 @@ function resolveGame_(game, autoRegister) {
   const hit = games.filter(function (x) {
     return x.id === g;
   })[0];
-  if (hit) return hit;
-  // シート名に使えるのは英数字・ハイフン・アンダースコアのみ。"_" 始まりは予約
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(g)) return null;
-  const created = { id: g, title: g, sheet: g, overall: false, maxScore: null };
-  if (autoRegister) gamesSheet_().appendRow([g, g, g, false, ""]);
-  return created;
+  return hit || null;
 }
 
 function scoreSheet_(name, create) {
@@ -205,6 +205,7 @@ function readRecords_(sheet) {
         cnp: cnpRaw === "" || cnpRaw == null ? listCount : Number(cnpRaw) || 0,
         cleared: truthy_(at(r, "cleared")),
         progress: prog === "" || prog == null ? null : Number(prog),
+        stage: String(at(r, "stage") == null ? "" : at(r, "stage")),
       };
     });
 }
@@ -324,7 +325,7 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   if (p.action === "overall") return jsonOut_(overall_());
 
-  const game = resolveGame_(p.game, false);
+  const game = resolveGame_(p.game);
   if (!game) return jsonOut_({ records: [], error: "invalid game" });
   const records = readRecords_(scoreSheet_(game.sheet, false))
     .sort(function (a, b) {
@@ -355,6 +356,8 @@ function doPost(e) {
       const progress = progRaw == null || progRaw === "" ? "" : clampInt_(progRaw, 0, 100);
       // 記録ID（無ければ空。旧版のページは送ってこない）
       const rid = String(rec.id || "").replace(/[^A-Za-z0-9-]/g, "").slice(0, 40);
+      // ステージ（どのコース・絵の記録か）。送らないゲームは空。表示側で決まった一覧と照らすので、ここでは形だけ整える
+      const stage = String(rec.stage == null ? "" : rec.stage).replace(/[\u0000-\u001f<>"'&\\]/g, "").trim().slice(0, 60);
       if (!nickname) return jsonOut_({ success: false, error: "nickname is required" });
       if (!isFinite(score) || score < 0 || Math.floor(score) !== score) {
         return jsonOut_({ success: false, error: "invalid score" });
@@ -363,7 +366,7 @@ function doPost(e) {
       const lock = LockService.getScriptLock();
       lock.waitLock(10000);
       try {
-        const game = resolveGame_(gameParam, true);
+        const game = resolveGame_(gameParam);
         if (!game) return jsonOut_({ success: false, error: "invalid game" });
         // 上限を超える記録は丸めずに断る（丸めると不正な記録が1位に載るため）
         if (game.maxScore != null && isFinite(game.maxScore) && score > game.maxScore) {
@@ -378,7 +381,7 @@ function doPost(e) {
             if (String(ids[i][0]) === rid) return jsonOut_({ success: true, duplicate: true });
           }
         }
-        const values = { score: score, nickname: nickname, xid: xid, created: new Date(created), device: device, rescued: rescued, cnp: cnp, cleared: cleared, progress: progress, rid: rid };
+        const values = { score: score, nickname: nickname, xid: xid, created: new Date(created), device: device, rescued: rescued, cnp: cnp, cleared: cleared, progress: progress, rid: rid, stage: stage };
         const width = Math.max.apply(null, Object.keys(m).map(function (k) { return m[k]; })) + 1;
         const row = new Array(width).fill("");
         Object.keys(values).forEach(function (f) {
@@ -408,8 +411,8 @@ function jsonOut_(obj) {
 // 同じ記録（スコア・ニックネーム・登録日時が同じ）は写さないので、何回実行しても二重にならない。
 // 旧版のシートの列の並び・名前（踏破率・はい/いいえ）はそのまま読める。
 function importLegacySheet_(game, spreadsheetId, sourceSheetName) {
-  const g = resolveGame_(game, true);
-  if (!g) throw new Error("invalid game: " + game);
+  const g = resolveGame_(game);
+  if (!g) throw new Error("_games に無いタイトルです。先に _games に1行足してください: " + game);
   const src = SpreadsheetApp.openById(spreadsheetId).getSheetByName(sourceSheetName || "ranking");
   if (!src) throw new Error("シートが見つかりません: " + (sourceSheetName || "ranking"));
   const key = function (r) {
