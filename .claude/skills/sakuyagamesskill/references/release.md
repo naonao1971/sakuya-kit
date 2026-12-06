@@ -9,7 +9,7 @@
 3. ★ **GitHub Pages を有効にする**: リポジトリの Settings → Pages → Branch を `main` / `/(root)` にして Save。
    Custom domain に `xxx.naoblock.jp` を入れ、Enforce HTTPS にチェック（リポジトリの `CNAME` と同じ値）
 4. ★ **DNS**: naoblock.jp の DNS に `xxx` の CNAME レコード（値 `naonao1971.github.io`）を足す。反映に数分〜1時間
-5. ★ **共通ランキングのスプレッドシート**（「score」）の `_games` シートに1行足す:
+5. ★ **共通ランキングのスプレッドシート**（「score」）の `_games` シートに1行足す（**最初のスコアを送る前に**。行が無い gameId の記録は GAS が断る）:
 
    | gameId | タイトル | シート名 | 総合に含める | スコア上限 |
    |---|---|---|---|---|

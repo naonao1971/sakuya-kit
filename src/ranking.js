@@ -177,6 +177,9 @@ export function createRanking({
   maxScore = null,
   labels = {},
   bestOnly = false,
+  // 行に足すもの（0.16.0〜）。記録 r を受け取って HTML の文字列を返す（ニックネームの前に出る）。
+  // r.stage（どのステージ・絵の記録か）を見て、サムネやリンクを出すのに使う。文字を出すときはタイトル側で escape する
+  rowExtra = null,
 }) {
   const L = { clear: "クリア", progress: "進行", ...labels };
   let cache = [];
@@ -276,9 +279,17 @@ export function createRanking({
         const medal = medalOf(i + 1);
         const xPart = xHTML(r.xid);
         const deviceIcon = r.device === "モバイル" ? "📱" : r.device === "PC" ? "💻" : "";
+        let extra = "";
+        if (rowExtra) {
+          try {
+            extra = rowExtra(r) || "";
+          } catch (e) {
+            console.warn("sakuya-kit: rowExtra でエラー", e);
+          }
+        }
         return `<li class="sk-lb-row">
             <span class="sk-lb-rank">${medal}</span>
-            <span class="sk-lb-name">${deviceIcon ? `<span title="${escapeHTML(r.device)}">${deviceIcon}</span> ` : ""}${escapeHTML(r.nickname)}</span>
+            <span class="sk-lb-name">${extra ? `<span class="sk-lb-extra">${extra}</span>` : ""}${deviceIcon ? `<span title="${escapeHTML(r.device)}">${deviceIcon}</span> ` : ""}${escapeHTML(r.nickname)}</span>
             <span class="sk-lb-xname">${xPart}</span>
             <span class="sk-lb-score">${Math.floor(Number(r.score) || 0)}</span>
             ${subLineHTML(cnp, r, L)}
@@ -535,6 +546,8 @@ export function createRanking({
       cnp: result.cnp != null ? result.cnp : "",
       cleared: !!result.cleared,
       progress: result.progress != null ? result.progress : "",
+      // どのステージ・絵の記録か（0.16.0〜。GAS の「ステージ」列。送らないゲームは空）
+      stage: result.stage != null ? String(result.stage) : "",
     };
     const done = (msg) => {
       dom.submitStatus.textContent = msg;
