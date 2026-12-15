@@ -1,0 +1,11 @@
+# 各リポジトリの .github/workflows/backlog-guard.yml にこのまま置く。本体は naonao1971/naoblock-dev
+name: バックログの見張り
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  backlog:
+    uses: naonao1971/naoblock-dev/.github/workflows/backlog-guard.yml@v1
