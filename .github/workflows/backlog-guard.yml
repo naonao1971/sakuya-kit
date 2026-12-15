@@ -8,4 +8,4 @@ permissions:
   pull-requests: read
 jobs:
   backlog:
-    uses: naonao1971/naoblock-dev/.github/workflows/backlog-guard.yml@v1
+    uses: naonao1971/naoblock-dev/.github/workflows/backlog-guard.yml@v2
