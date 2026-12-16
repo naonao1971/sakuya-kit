@@ -22,6 +22,7 @@ const KIT_FILES = [
   "src/dom.js",
   "src/fullscreen.js",
   "src/gyro.js",
+  "src/inapp.js",
   "src/offline.js",
   "src/play.js",
   "src/ranking.js",
