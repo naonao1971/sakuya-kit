@@ -2,12 +2,15 @@
 //   <div class="sk-wrap"><canvas id="game" width="960" height="540"></canvas></div>
 // だけ置けばよく、残り(ポーズ・ボタン群・スティック・ランキング・案内幕)はここで足す。
 
+import { inAppBrowser, browserName, menuBrowser } from "./inapp.js";
+
 export function escapeHTML(s) {
   return String(s == null ? "" : s).replace(
     /[&<>"']/g,
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])
   );
 }
+
 
 function el(html) {
   const t = document.createElement("template");
@@ -33,6 +36,7 @@ function communityHTML(cfg) {
 }
 
 export function injectDom(cfg, canvas) {
+  const inApp = inAppBrowser();
   const wrap = canvas.closest(".sk-wrap") || canvas.parentElement;
   wrap.classList.add("sk-wrap");
 
@@ -41,10 +45,35 @@ export function injectDom(cfg, canvas) {
       <p class="sk-orientation-title">${escapeHTML(cfg.title || "")}</p>
       ${cfg.subtitle ? `<p class="sk-orientation-sub">${escapeHTML(cfg.subtitle)}</p>` : ""}
       ${cfg.orientation && cfg.orientation.image ? `<img class="sk-orientation-img" src="${escapeHTML(cfg.orientation.image)}" alt="">` : ""}
-      <div class="sk-orientation-icon">📱⤾</div>
-      <p>横向きにしてね ⌐◨-◨</p>
-      <button class="sk-fsbtn" type="button" hidden>🎮 全画面で遊ぶ</button>
+      <div class="sk-orientation-normal">
+        <div class="sk-orientation-icon">📱⤾</div>
+        <p>横向きにしてね ⌐◨-◨</p>
+        <button class="sk-fsbtn" type="button" hidden>🎮 全画面で遊ぶ</button>
+      </div>
+      ${inApp ? `<div class="sk-inapp">
+        <div class="sk-inapp-arrow" aria-hidden="true">ここ ↗</div>
+        <p>アプリの中のブラウザでは、横向きにできないことがあります。</p>
+        <div class="sk-inapp-guide"><b>右上の「…」から<br>「外部ブラウザで開く」</b><small>（「ブラウザで開く」「${escapeHTML(menuBrowser(inApp))}で開く」のことも）</small></div>
+        <p>${escapeHTML(browserName(inApp))}で開き直して、横向きで遊んでね</p>
+        <p class="sk-inapp-note">「…」が見つからないときは、URL をコピーして ${escapeHTML(browserName(inApp))}に貼り付けてください。</p>
+        <button class="sk-inapp-copy" type="button">URL をコピー</button>
+        <p class="sk-inapp-note">横向きにできたら、このまま遊べます。</p>
+      </div>` : ""}
     </div>`);
+  if (inApp) {
+    orientation.classList.add("sk-orientation-inapp");
+    const copy = orientation.querySelector(".sk-inapp-copy");
+    copy.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const url = location.href.split("#")[0];
+      try {
+        await navigator.clipboard.writeText(url);
+        copy.textContent = "コピーしました ✓";
+      } catch (err) {
+        window.prompt("この URL をコピーしてください", url);
+      }
+    });
+  }
   wrap.appendChild(orientation);
 
   const pause = el(`<button class="sk-pause" type="button" aria-label="一時停止" style="display:none">⏸</button>`);
