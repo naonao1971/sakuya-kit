@@ -7,7 +7,7 @@
 // 2D では LINE を外していた（LINE アプリでログインするため）が、ゲームは LINE の中でも縦固定なら遊べないので外さない（迷ったら案内を出す側）
 // 「Safari で開く」ボタン（x-safari-https:// / intent://）は付けない。インスタ・Threads（iPhone）に止められて開かない（12/16 なおなおの実機・2D B23）
 // 返り値は null（アプリの中ではない）か { os: "ios" | "android", line: true/false }。
-// LINE（UA に「Line/」）はメニューの場所がちがう（iPhone は右下の「⋮」）ので line で見分ける（0.17.1・Issue #61）
+// LINE（UA に「Line/」）はメニューの場所がちがう（iPhone は右下の「⋮」）ので line で見分ける（0.17.2・Issue #61）
 export function inAppBrowser(ua = typeof navigator === "undefined" ? "" : navigator.userAgent) {
   const os = /iPhone|iPad|iPod/.test(ua) ? "ios" : /Android/.test(ua) ? "android" : null;
   if (!os) return null;
@@ -20,7 +20,7 @@ export function inAppBrowser(ua = typeof navigator === "undefined" ? "" : naviga
 // LINE の中なら、URL に openExternalBrowser=1 を足して開き直すと、LINE が外のブラウザ（iPhone は Safari）で開いてくれる。
 // 移る先の URL を返す。移らないときは null。もとのクエリとハッシュは残す。
 // くり返し防止：もう openExternalBrowser=1 が付いているのに LINE の中にいる（＝効かなかった）ときは null（案内を出す）
-// （0.17.1・sakuya-kit Issue #61。12/17 なおなおの実機：LINE のメニューは右下の「⋮」で、右上の「…」の案内が合わなかった）
+// （0.17.2・sakuya-kit Issue #61。12/17 なおなおの実機：LINE のメニューは右下の「⋮」で、右上の「…」の案内が合わなかった）
 export function lineExternalUrl(inApp, href = typeof location === "undefined" ? "" : location.href) {
   if (!inApp || !inApp.line || !href) return null;
   let url;
