@@ -2,7 +2,7 @@
 //   <div class="sk-wrap"><canvas id="game" width="960" height="540"></canvas></div>
 // だけ置けばよく、残り(ポーズ・ボタン群・スティック・ランキング・案内幕)はここで足す。
 
-import { inAppBrowser, browserName, menuBrowser } from "./inapp.js";
+import { inAppBrowser, browserName, menuBrowser, lineExternalUrl } from "./inapp.js";
 
 export function escapeHTML(s) {
   return String(s == null ? "" : s).replace(
@@ -37,6 +37,19 @@ function communityHTML(cfg) {
 
 export function injectDom(cfg, canvas) {
   const inApp = inAppBrowser();
+  // LINE の中なら、まず LINE に外のブラウザで開き直してもらう。移れなかったときのために、案内はこのあとも作っておく
+  const lineUrl = lineExternalUrl(inApp);
+  if (lineUrl) {
+    try {
+      location.replace(lineUrl);
+    } catch (e) {
+      /* 移れなければ案内を出す */
+    }
+  }
+  // メニューの場所：LINE の iPhone は右下の「⋮」、それ以外（インスタ・Threads・Facebook・LINE の Android）は右上
+  const menuBottom = !!(inApp && inApp.line && inApp.os === "ios");
+  const menuMark = inApp && inApp.line ? "⋮" : "…";
+  const menuWhere = (menuBottom ? "右下" : "右上") + "の「" + menuMark + "」";
   const wrap = canvas.closest(".sk-wrap") || canvas.parentElement;
   wrap.classList.add("sk-wrap");
 
@@ -51,11 +64,13 @@ export function injectDom(cfg, canvas) {
         <button class="sk-fsbtn" type="button" hidden>🎮 全画面で遊ぶ</button>
       </div>
       ${inApp ? `<div class="sk-inapp">
-        <div class="sk-inapp-arrow" aria-hidden="true">ここ ↗</div>
+        <div class="sk-inapp-arrow${menuBottom ? " sk-inapp-arrow-bottom" : ""}" aria-hidden="true">ここ ${menuBottom ? "↘" : "↗"}</div>
         <p>アプリの中のブラウザでは、横向きにできないことがあります。</p>
-        <div class="sk-inapp-guide"><b>右上の「…」から<br>「外部ブラウザで開く」</b><small>（「ブラウザで開く」「${escapeHTML(menuBrowser(inApp))}で開く」のことも）</small></div>
+        ${inApp.line
+          ? `<div class="sk-inapp-guide"><b>${menuWhere}から<br>「ブラウザで開く」</b><small>（「${escapeHTML(menuBrowser(inApp))}で開く」のことも）</small></div>`
+          : `<div class="sk-inapp-guide"><b>${menuWhere}から<br>「外部ブラウザで開く」</b><small>（「ブラウザで開く」「${escapeHTML(menuBrowser(inApp))}で開く」のことも）</small></div>`}
         <p>${escapeHTML(browserName(inApp))}で開き直して、横向きで遊んでね</p>
-        <p class="sk-inapp-note">「…」が見つからないときは、URL をコピーして ${escapeHTML(browserName(inApp))}に貼り付けてください。</p>
+        <p class="sk-inapp-note">「${menuMark}」が見つからないときは、URL をコピーして ${escapeHTML(browserName(inApp))}に貼り付けてください。</p>
         <button class="sk-inapp-copy" type="button">URL をコピー</button>
         <p class="sk-inapp-note">横向きにできたら、このまま遊べます。</p>
       </div>` : ""}
