@@ -32,7 +32,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.17.2";
+export const VERSION = "0.18.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -136,7 +136,7 @@ export function createKit(cfg) {
   let phase = "title"; // "title" | "playing" | "over"
   let paused = false;
   let frame = 0;
-  let result = null; // { score, cleared, rescued, cnp, progress, newRecord }
+  let result = null; // { score, cleared, rescued, cnp, progress, newRecord, rank }
   let resultHandled = false;
   let orientationBlocked = false;
   const listeners = {};
@@ -839,7 +839,7 @@ export function createKit(cfg) {
     ranking.setVisible(showBoard);
     if (phase === "over" && !blocked && !resultHandled) {
       resultHandled = true;
-      if (result && ranking.qualifies(result.score)) ranking.showForm();
+      if (result && result.rank && ranking.qualifies(result.score)) ranking.showForm();
       else ranking.hideForm();
     }
     if (!showBoard) ranking.hideForm();
@@ -1058,6 +1058,7 @@ export function createKit(cfg) {
       cnp: r.cnp != null ? r.cnp : rescued.length,
       progress: r.progress != null ? Math.max(0, Math.min(100, Math.round(r.progress))) : r.cleared ? 100 : null,
       newRecord: score.commit(finalScore),
+      rank: r.rank !== false, // false：上位に入る点でも、ランキングの登録の窓を出さない（練習・勝ち抜き戦の途中など）
     };
     phase = "over";
     paused = false;

@@ -156,7 +156,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `kit.cnp` | `chars`（`id` `label` `hue` `no` `img` `ready`）、`draw(ctx, ch, x, y, size)`、`byNo(no)` |
 | `kit.buttonEl(id)` | 画面のボタン要素（溜め表示などで見た目を変えるとき） |
 | `kit.status(msg)` | canvas の下の案内文 |
-| `kit.gameOver(result)` / `kit.setPaused(bool)` / `kit.start()` | |
+| `kit.gameOver(result)` / `kit.setPaused(bool)` / `kit.start()` | `result` は `{ score, cleared, rescued, cnp, progress, rank }`（どれも省略できる）。`rank: false` でランキング登録の窓を出さない |
 | `kit.gyro` | ジャイロ無効なら `null`。`active`、`recalibrate()`、`toggle()` |
 | `kit.ranking` | `load()`、`loadOverall(force)`、`setTab("game" \| "overall")`、`records`、`overall` |
 | `kit.cutscene` | `playing`、`kind`（`"clear"` / `"gameOver"` / `null`）、`skip()`、`videos` |
@@ -250,6 +250,7 @@ controls: {
 - どれもスタートのたびに kit が初期化します
 - `kit.gameOver({ cleared, progress })` だけ呼べば、スコアは `kit.score.value`、救出キャラは `kit.cnp.run.list()` が使われ、ハイスコアも保存されます（明示して渡すこともできます）
 - ランキングには、クリア・進行度（0〜100）・CNP の体数も記録され、2段目に表示されます
+- ランキングに載せたくない結果（練習、勝ち抜き戦の途中の試合など）は `kit.gameOver({ cleared, rank: false })` にすると、上位10位に入る点でも登録の窓を出しません（0.18.0〜）。効くのはその1回だけで、`rank` を渡さなければ今までどおりです。ランキングの表とハイスコアの保存は変わりません
 
 ## ジャイロ操作（使うタイトルだけ）
 
