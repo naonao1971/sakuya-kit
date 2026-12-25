@@ -491,6 +491,7 @@ demo/              最小の動作例（テンプレートの元）
 tools/ogp.html     タイトル表記・OGP画像・アイコン・<head>・manifest.json を作るツール
 docs/FEATURES.md   共通仕様のフィーチャーリスト（F1, F2, …。提案・進み具合）
 docs/GAME-GUIDE.md 新作づくりガイド（Claude・Codex などに読ませる1枚もの。人向けの使い方つき）
+docs/CDN-MOVE.md   jsDelivr が止まったときの引っ越し手順書
 docs/INVENTORY.md  3作の共通部品の棚卸し（何を kit に入れ、何をタイトル側に残したか）
 .claude/skills/sakuyagamesskill/
                    新作づくりの skill（元ネタのレトロゲームと要件 → 質問で企画 → プロト → 公開 → わいわいタウン掲載）。
