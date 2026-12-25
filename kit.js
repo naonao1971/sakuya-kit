@@ -32,7 +32,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.18.1";
+export const VERSION = "0.19.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -732,8 +732,9 @@ export function createKit(cfg) {
     dom.back.style.top = `${canvas.offsetTop + 8}px`;
   }
   function positionFeedback() {
-    // canvas の右下（transform で自分の右下を合わせる）
-    dom.feedback.style.left = `${canvas.offsetLeft + canvas.offsetWidth - 8}px`;
+    // canvas の右下（transform で自分の右下を合わせる）。feedbackSide: "left" なら左下（自分の左下を合わせる）
+    const left = cfg.feedbackSide === "left" ? canvas.offsetLeft + 8 : canvas.offsetLeft + canvas.offsetWidth - 8;
+    dom.feedback.style.left = `${left}px`;
     dom.feedback.style.top = `${canvas.offsetTop + canvas.offsetHeight - 8}px`;
   }
   function positionPause() {
@@ -807,7 +808,7 @@ export function createKit(cfg) {
       backShown = showBack;
     }
 
-    // 結果画面の右下に、感想と開発ボードへの入口。演出動画の間・縦持ちの案内の間は出さない
+    // 結果画面の右下（feedbackSide: "left" なら左下）に、感想と開発ボードへの入口。演出動画の間・縦持ちの案内の間は出さない
     const showFeedback = !!dom.feedback && phase === "over" && showStart && !orientationBlocked;
     if (showFeedback !== feedbackShown) {
       dom.feedback.style.display = showFeedback ? "" : "none";

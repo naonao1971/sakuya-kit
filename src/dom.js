@@ -99,11 +99,12 @@ export function injectDom(cfg, canvas) {
   wrap.appendChild(back);
 
   // 結果画面の右下：感想（公式LINE）と開発ボードへの入口（0.15.0）。ランキングの下は、横向きのスマホだと
-  // canvas が画面いっぱいでスクロールしないと見えないため、結果画面の canvas に重ねる。community: false で出さない
+  // canvas が画面いっぱいでスクロールしないと見えないため、結果画面の canvas に重ねる。community: false で出さない。
+  // スタートを右下に置くタイトルは、重ならないよう feedbackSide: "left" で左下へ（0.19.0）
   let feedback = null;
   if (cfg.community !== false) {
     const board = boardUrl(cfg);
-    feedback = el(`<div class="sk-feedback" style="display:none">
+    feedback = el(`<div class="sk-feedback${cfg.feedbackSide === "left" ? " sk-feedback-left" : ""}" style="display:none">
       <a class="sk-feedback-btn sk-feedback-line" href="${LINE_URL}" target="_blank" rel="noopener">💬 感想を送る</a>
       ${board ? `<a class="sk-feedback-btn sk-feedback-board" href="${escapeHTML(board)}" target="_blank" rel="noopener" aria-label="開発ボード：次に何ができる？">🛠 次は？</a>` : ""}
     </div>`);

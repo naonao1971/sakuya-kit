@@ -1084,6 +1084,10 @@ body.sk-joyhint-on .sk-joyhintcap {
   gap: 6px;
   transform: translate(-100%, -100%);
 }
+/* feedbackSide: "left"：左下に置く（0.19.0） */
+.sk-feedback.sk-feedback-left {
+  transform: translate(0, -100%);
+}
 .sk-feedback-btn {
   padding: 5px 8px;
   border-radius: var(--radius);
