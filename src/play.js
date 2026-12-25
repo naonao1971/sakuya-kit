@@ -190,7 +190,8 @@ export function createHud({ ctx, canvas, retro, score, lives, cnp, run }) {
         ctx.strokeStyle = got ? `hsl(${ch.hue},80%,60%)` : retro.alpha(c.gold, 0.35);
         ctx.lineWidth = 2;
         ctx.strokeRect(x + 1, y + 1, slot - 2, slot - 2);
-        if (run.flash[i] > 0 && Math.floor(run.flash[i] / 4) % 2 === 0) {
+        // 白い点滅は飾り。取ったことは絵と縁の色で分かるので、画面効果を減らす設定のときは出さない
+        if (!retro.reduceMotion && run.flash[i] > 0 && Math.floor(run.flash[i] / 4) % 2 === 0) {
           ctx.fillStyle = "rgba(255,255,255,0.6)";
           ctx.fillRect(x, y, slot, slot);
         }
