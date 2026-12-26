@@ -8,6 +8,7 @@
 |---|---|
 | コントローラー | キーボード、左半分のバーチャルスティック（アナログ／4方向／上でボタン）、画面右半分の長押し、ジャイロ（任意）、右下のボタン群、長押しトグル、自動連射（V）、音（M） |
 | お決まりの仕組み | スコア（1UP・ハイスコア保存）、残機、チェックポイント、CNP の回収管理、HUD（スコア・ロスター・残機・ゲージ） |
+| 一時保存 | 切りのよい所で保存し、次に開いたとき「つづきから／はじめから」を出す（この端末の中だけ・使い切り。使うタイトルだけ） |
 | ポーズ | canvas 中央のボタン、P / Esc キー、タブ切替や通知の割り込み時の入力リセット |
 | スコア登録 | TOP10 入り判定、ニックネームと X ID（実在確認つき）の入力フォーム |
 | ランキング | Google スプレッドシート + GAS（全タイトルで1本の GAS を共有）。タイトル別と**総合ランキング**の切り替えタブ付き |
@@ -121,6 +122,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `controls.mute` / `controls.fullscreen` | `true` | 🔊 と ⛶ のトグル |
 | `controls.music` | `bgm` を渡したとき `true` | BGM だけのオン/オフ（🎵）。`kit.bgm.play` を自分で呼ぶタイトルは `true` にする。下の「BGM」を参照 |
 | `bgm` | なし | 画面ごとの曲 `{ title, playing, over, volume }`。下の「BGM」を参照 |
+| `resume` | なし | 一時保存と「つづきから」。`{ version, check, label, when?, note? }`。下の「一時保存と「つづきから」」を参照（0.20.0〜） |
 | `share` | なし | `{ when: "clear" \| "always", text(result), image?(result) → canvas, fileName?, url? }` |
 | `orientation` | なし | `{ image }` 縦持ち案内にキービジュアルを出す（タイトルと「横向きにしてね」の間）|
 | `startAnchor` | 下端中央 | スタートボタンを置く canvas 座標 `{ x, y }` |
@@ -158,6 +160,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `kit.buttonEl(id)` | 画面のボタン要素（溜め表示などで見た目を変えるとき） |
 | `kit.status(msg)` | canvas の下の案内文 |
 | `kit.gameOver(result)` / `kit.setPaused(bool)` / `kit.start()` | `result` は `{ score, cleared, rescued, cnp, progress, rank }`（どれも省略できる）。`rank: false` でランキング登録の窓を出さない |
+| `kit.resume` | `resume` を渡していなければ `null`。`save(中身)`、`read()`、`clear()`、`use()`。下の「一時保存と「つづきから」」を参照 |
 | `kit.gyro` | ジャイロ無効なら `null`。`active`、`recalibrate()`、`toggle()` |
 | `kit.ranking` | `load()`、`loadOverall(force)`、`setTab("game" \| "overall")`、`records`、`overall` |
 | `kit.cutscene` | `playing`、`kind`（`"clear"` / `"gameOver"` / `null`）、`skip()`、`videos` |
@@ -314,6 +317,46 @@ controls: {
 - 自動連射は、この端末に保存する（`sakuya-kit:autofire:<gameId>`）。`autoFire.showOn` のボタンを、オンの間マゼンタで縁取る
 - キー（P・M・V）は今までどおり
 - コードからは `kit.settings.open()` / `close()` / `isOpen`
+
+## 一時保存と「つづきから」（0.20.0〜）
+
+ステージや試合の間など、切りのよい所で保存し、ページを閉じても続きから遊べるようにします。使うタイトルだけが `resume` を渡します。渡さなければ何も変わりません。
+
+```js
+const kit = createKit({
+  // ...
+  resume: {
+    version: 1,                                       // 保存する中身の形を変えたら1つ上げる（前の保存は使わなくなる）
+    check: (d) => Number.isInteger(d.stage) && d.stage >= 1 && d.stage <= 4 && d.score >= 0, // 正しければ true
+    label: (d) => `ステージ${d.stage + 1} から`,      // どこから続くか。「つづきから」の横に出す
+    when: () => mode === "story",                     // 省略可。つづきを出す場面（モードなど）。false の間はふつうのスタートで、保存も残る
+    note: "始めると、つづきは消えます",               // 省略可（これが既定）
+  },
+  onStart: (info) => {
+    const from = info && info.resume;                 // つづきから始めたときだけ、保存した中身が入る
+    startStage(from ? from.stage : 0);
+    if (from) kit.score.add(from.score);
+  },
+});
+// 1ステージ終わったところで
+kit.resume.save({ stage: 1, score: kit.score.value });
+kit.gameOver({ cleared: true, rank: false });
+```
+
+| | |
+|---|---|
+| `kit.resume.save(中身)` | 保存する（前の保存は上書き）。端末に書けたら `true`。`check` を通らない中身は保存しない |
+| `kit.resume.read()` | 読むだけ。無い・おかしいときは `null` |
+| `kit.resume.clear()` | 消す |
+| `kit.resume.use()` | 使い切る（読んで消す）。ボタンから始めるときは kit が呼ぶので、ふつうは使わない |
+
+- 中身は JSON にできるものだけ。この端末（ブラウザ）の中だけに、1ゲーム1つ保存する。ブラウザがあとから消すこともあるので（iPhone の Safari など）、「ずっと残る」とは書かない
+- **つづきは使い切り**。始める直前（`onStart` の前＝相手や面が見える前）に読み直して消す。試合の途中で閉じたら、つづきは残らない。負けそうなときに閉じてやり直せると、ランキングが不公平になるため
+- ページを閉じずに結果画面から続けるときも、同じ保存から始める。ほかのタブで先に使われていたら、始めずに知らせる
+- 「はじめから」と、⚙ の「つづきを消す」（つづきがあるときだけ出る。`controls.layout: "ab"` のタイトル）は、確認を出してから消す
+- 端末に書けないとき（容量切れなど）は、ページを開いている間だけ覚えておき、`note` の代わりに「端末に保存できず、閉じると消えます」と出す
+- `kit.start()` と Enter / Space は、つづきが出ているときは「つづきから」になる
+- 「はじめから」はスタートの右（入らなければ左）に出る。スタートの横に自前のボタンを置いているタイトルは、重ならないか確かめる
 
 ## はじめての人への操作ガイド（0.12.0〜）
 

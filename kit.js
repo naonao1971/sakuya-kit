@@ -22,6 +22,7 @@ import { pageTitle } from "./src/brand.js";
 import { createCoach, coachDone } from "./src/coach.js";
 import { setupOffline } from "./src/offline.js";
 import { installAudioGuard, resumeAllAudio, trackAudioContext, setPlaybackAudio } from "./src/audio-guard.js";
+import { createResumeStore } from "./src/resume.js";
 import { createScore, createLives, createCheckpoint, createCnpRun, createHud } from "./src/play.js";
 import {
   setupFullscreenUi,
@@ -32,7 +33,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.19.0";
+export const VERSION = "0.20.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -233,6 +234,32 @@ export function createKit(cfg) {
   // オフライン対応（F1）。タイトルに sw.js を置き、offline: true のときだけ
   // CNP の絵は名指しで保存させる（ページの読み込みの記録に載らず、オフラインで出ないことがあった）
   const offline = setupOffline(cfg.offline, { extraUrls: () => (cnp ? cnp.chars.map((ch) => ch.src) : []) });
+
+  // ---- 一時保存と「つづきから」（src/resume.js）。createKit に resume を渡したゲームだけ ----
+  const resumeCfg = cfg.resume || null;
+  let resumeRow = null; // ⚙ の「つづきを消す」
+  const resumeStore = resumeCfg
+    ? createResumeStore({
+        gameId: cfg.gameId,
+        version: resumeCfg.version,
+        check: resumeCfg.check,
+        onChange: () => refreshResume(),
+      })
+    : null;
+  let resumeRec = null; // いまある保存 { id, data }（画面に出すための控え。始めるときは必ず読み直す）
+  let resumeShown = null; // スタートボタンに「つづきから」として出している保存
+  const resumeActive = () => !!resumeStore && (typeof resumeCfg.when !== "function" || !!resumeCfg.when());
+  function resumeLabel(rec) {
+    try {
+      return (resumeCfg.label && resumeCfg.label(rec.data)) || "";
+    } catch (e) {
+      return "";
+    }
+  }
+  function refreshResume() {
+    resumeRec = resumeStore.peek();
+    if (resumeRow) resumeRow.hidden = !resumeRec;
+  }
 
   const ranking = createRanking({
     dom,
@@ -494,6 +521,17 @@ export function createKit(cfg) {
         list.appendChild(row);
         return { el: row, render, set: (v) => ((state[id] = !!v), render()) };
       },
+      // オン/オフではなく、押すと1回だけ何かする行
+      addAction({ name, onClick }) {
+        const row = document.createElement("button");
+        row.type = "button";
+        row.className = "sk-set-row sk-set-action";
+        row.innerHTML = `<span class="sk-set-name"></span><span class="sk-set-val" aria-hidden="true">▶</span>`;
+        row.querySelector(".sk-set-name").textContent = name;
+        row.addEventListener("click", onClick);
+        list.appendChild(row);
+        return row;
+      },
     };
     root.querySelector(".sk-settings-close").addEventListener("click", () => api.hide());
     // 枠の外（暗い所）を押しても閉じる
@@ -501,6 +539,66 @@ export function createKit(cfg) {
       if (e.target === root) api.hide();
     });
     return api;
+  }
+
+  // ---- 確認の窓（つづきを消す前など） ----
+  // cancel を渡さなければ、知らせるだけの窓（ボタン1つ）。onOk はタップの中で同期的に呼ぶ（音の解錠が効くように）
+  let ask = null; // { close }
+  function openAsk({ text, ok = "OK", cancel = null, onOk = null }) {
+    if (ask) ask.close();
+    const before = document.activeElement;
+    const root = document.createElement("div");
+    root.className = "sk-settings sk-ask";
+    root.setAttribute("role", "alertdialog");
+    root.setAttribute("aria-modal", "true");
+    root.innerHTML = `<div class="sk-settings-panel"><p class="sk-ask-text"></p><div class="sk-ask-btns"></div></div>`;
+    const textEl = root.querySelector(".sk-ask-text");
+    textEl.textContent = text;
+    root.setAttribute("aria-label", text);
+    const btns = root.querySelector(".sk-ask-btns");
+    const close = () => {
+      if (!ask) return;
+      ask = null;
+      root.remove();
+      window.removeEventListener("keydown", onKey, true);
+      if (before && before.isConnected && before.focus) before.focus({ preventScroll: true });
+    };
+    const add = (label, className, fn) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `sk-settings-close ${className}`;
+      b.textContent = label;
+      b.addEventListener("click", () => {
+        close();
+        if (fn) fn();
+      });
+      btns.appendChild(b);
+      return b;
+    };
+    const cancelBtn = cancel ? add(cancel, "sk-ask-cancel") : null;
+    const okBtn = add(ok, "sk-ask-ok", onOk);
+    // 窓が出ている間は、うしろのゲームにキーを渡さない（Tab・Enter・Space は窓のボタンに効く）
+    function onKey(e) {
+      e.stopImmediatePropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close();
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        const list = [...btns.children];
+        const i = list.indexOf(document.activeElement);
+        list[(i + (e.shiftKey ? list.length - 1 : 1)) % list.length].focus();
+      } else if ((e.key === "Enter" || e.key === " ") && (e.repeat || !btns.contains(document.activeElement))) {
+        e.preventDefault(); // 押しっぱなしの連打で決めない・窓の外のボタンを押さない
+      }
+    }
+    window.addEventListener("keydown", onKey, true);
+    root.addEventListener("pointerdown", (e) => {
+      if (e.target === root) close();
+    });
+    document.body.appendChild(root);
+    ask = { close };
+    (cancelBtn || okBtn).focus({ preventScroll: true }); // 消すほうを、うっかり Enter で選ばないように
   }
 
   // 長押しトグル（ゲーム固有 → ミュート → 全画面 → ジャイロ の順に内側へ）
@@ -685,6 +783,29 @@ export function createKit(cfg) {
     }
   }
 
+  // ⚙ の「つづきを消す」。つづきがあるときだけ出す
+  if (resumeStore) {
+    resumeRow = settings.addAction({ name: "つづきを消す", onClick: () => askClearResume() });
+    refreshResume();
+    // ほかのタブで使った・消したとき、ページに戻ってきたときに、ボタンの表示をそろえる
+    window.addEventListener("storage", (e) => {
+      if (e.key === null || e.key === resumeStore.KEY) refreshResume();
+    });
+    window.addEventListener("pageshow", refreshResume);
+    document.addEventListener("visibilitychange", refreshResume);
+  }
+  function askClearResume() {
+    refreshResume();
+    if (!resumeRec) return;
+    const label = resumeLabel(resumeRec);
+    openAsk({
+      text: `つづき${label ? `（${label}）` : ""}を消しますか？\n消すと、もとに戻せません。`,
+      ok: "消す",
+      cancel: "やめる",
+      onOk: () => resumeStore.clear(),
+    });
+  }
+
   // ⚙（AB 配置）。A・B の左に置き、押すと設定のモーダルを開く。PC とタイトル画面でも出す
   let settingsBtn = null;
   if (AB) {
@@ -707,6 +828,38 @@ export function createKit(cfg) {
   });
 
   // ---- 位置合わせ（すべて canvas の実寸基準） ----
+  // 「はじめから」。つづきがあるときだけ、スタート（＝つづきから）の横に出す
+  let freshBtn = null;
+  if (resumeStore) {
+    freshBtn = document.createElement("button");
+    freshBtn.type = "button";
+    freshBtn.className = "sk-fresh";
+    freshBtn.textContent = "はじめから";
+    freshBtn.style.display = "none";
+    freshBtn.addEventListener("click", () => {
+      freshBtn.blur();
+      pressFresh();
+    });
+    dom.wrap.appendChild(freshBtn);
+  }
+  const startLabel = dom.start.textContent;
+  // スタートボタンを「スタート」⇔「つづきから」に切り替える（変わったときだけ DOM に触る）
+  function updateResumeUi() {
+    const rec = resumeRec && resumeActive() ? resumeRec : null;
+    if ((rec && rec.id) === (resumeShown && resumeShown.id)) return;
+    resumeShown = rec;
+    dom.start.classList.toggle("sk-start-resume", !!rec);
+    if (rec) {
+      const note = resumeStore.memoryOnly
+        ? "端末に保存できず、閉じると消えます"
+        : resumeCfg.note || "始めると、つづきは消えます";
+      dom.start.innerHTML = `<b>つづきから</b> <span class="sk-start-where"></span><small></small>`;
+      dom.start.querySelector(".sk-start-where").textContent = resumeLabel(rec);
+      dom.start.querySelector("small").textContent = note;
+    } else dom.start.textContent = startLabel;
+    if (startShown) positionStart();
+  }
+
   const startAnchor = cfg.startAnchor || { x: canvas.width / 2, y: canvas.height - 34 };
   let startShown = false;
   let backShown = false;
@@ -726,6 +879,14 @@ export function createKit(cfg) {
     top = Math.max(halfH + inset, Math.min(rect.height - halfH - inset, top));
     dom.start.style.left = `${left}px`;
     dom.start.style.top = `${top}px`;
+    if (freshBtn && resumeShown) {
+      // 「はじめから」は「つづきから」の右。入らなければ左
+      const gap = 10;
+      const w = freshBtn.offsetWidth;
+      const right = left + halfW + gap;
+      freshBtn.style.left = `${right + w <= rect.width - inset ? right : Math.max(inset, left - halfW - gap - w)}px`;
+      freshBtn.style.top = `${top}px`;
+    }
   }
   function positionBack() {
     dom.back.style.left = `${canvas.offsetLeft + 8}px`;
@@ -796,6 +957,10 @@ export function createKit(cfg) {
     const waiting = phase !== "playing";
     const blocked = resultsBlocked();
     const showStart = waiting && !blocked;
+    if (resumeStore) {
+      updateResumeUi();
+      freshBtn.style.display = showStart && resumeShown ? "" : "none";
+    }
     dom.start.style.display = showStart ? "" : "none";
     dom.fsPlay.hidden = !(showStart && !fsUi.standalone) || orientationBlocked;
     if (showStart && !startShown) positionStart();
@@ -956,7 +1121,8 @@ export function createKit(cfg) {
       setPaused(!paused);
       e.preventDefault();
     } else if ((e.code === "Enter" || e.code === "Space") && phase !== "playing" && !resultsBlocked()) {
-      requestStart();
+      if (freshBtn && e.target === freshBtn) return; // 「はじめから」を選んでいるときは、そのボタンに渡す
+      pressStart();
       e.preventDefault();
     }
   });
@@ -989,7 +1155,8 @@ export function createKit(cfg) {
   // AudioContext の再開も iOS のジャイロ許可も「ユーザー操作の延長」でないと効かない。
   // resume() を先に await すると操作由来の許可が切れるので、呼び出しだけ同期的に出す。
   let starting = false;
-  async function requestStart() {
+  // resume: 使う保存の id（「つづきから」）／ fresh: 消してよい保存の id（「はじめから」で確かめたもの）
+  async function requestStart({ resume = null, fresh = null } = {}) {
     if (starting) return;
     starting = true;
     try {
@@ -1013,14 +1180,53 @@ export function createKit(cfg) {
       }
       await audio;
       resumeAllAudio(); // 全画面・ジャイロの許可ダイアログの後にも、止まった音を戻しておく
-      start();
+      // つづきは、ゲームが始まる（相手や面が見える）直前のここで読み直して使い切る。
+      // ほかのタブで先に使われていたら始めない
+      if (resume !== null) {
+        const data = resumeStore.use(resume);
+        if (data === null) return resumeGone();
+        start({ resume: data });
+      } else if (resumeActive()) {
+        const rec = resumeStore.peek();
+        if (rec && rec.id !== fresh) return resumeGone(); // 確かめていない保存は消さない
+        resumeStore.clear();
+        start();
+      } else start();
     } finally {
       starting = false;
     }
   }
-  dom.start.addEventListener("click", requestStart);
+  function resumeGone() {
+    refreshResume();
+    openAsk({
+      text: resumeRec
+        ? "つづきの中身が、ほかの画面で変わりました。\nもう一度えらんでください。"
+        : "このつづきは、もうありません。\nほかの画面で始めたか、消したようです。",
+    });
+  }
+  // スタートボタン・Enter・kit.start()。つづきを出しているときは「つづきから」
+  function pressStart() {
+    if (!resumeStore || !resumeActive()) return requestStart();
+    const known = resumeRec;
+    refreshResume();
+    if ((known && known.id) !== (resumeRec && resumeRec.id)) return resumeGone(); // 見せていた保存とちがう
+    return requestStart({ resume: resumeRec && resumeRec.id });
+  }
+  function pressFresh() {
+    refreshResume();
+    if (!resumeRec) return requestStart();
+    const id = resumeRec.id;
+    const label = resumeLabel(resumeRec);
+    openAsk({
+      text: `はじめから遊びますか？\nつづき${label ? `（${label}）` : ""}は消えます。`,
+      ok: "はじめから",
+      cancel: "やめる",
+      onOk: () => requestStart({ fresh: id }),
+    });
+  }
+  dom.start.addEventListener("click", () => pressStart());
 
-  function start() {
+  function start(info) {
     result = null;
     resultHandled = false;
     paused = false;
@@ -1044,7 +1250,8 @@ export function createKit(cfg) {
     if (!gyro || !gyro.active) {
       status(cfg.help && cfg.help.playing ? cfg.help.playing : isMobile ? "画面の左側を押したまま倒すと移動できます" : "");
     }
-    emit("start");
+    if (info) emit("start", info);
+    else emit("start");
   }
 
   // ---- ゲームから呼ぶ: 1プレイの終了 ----
@@ -1245,13 +1452,20 @@ export function createKit(cfg) {
     status,
     gameOver,
     setPaused,
-    start: requestStart,
+    start: () => pressStart(),
     resetInputs,
     toggle: (id) => toggleState[id],
     // 画面のボタン要素（溜め表示など、見た目をゲーム側で変えたいとき用）
     buttonEl: (id) => {
       const d = buttonDefs.find((x) => x.id === id);
       return d ? d.el : null;
+    },
+    // 一時保存（createKit に resume を渡したゲームだけ。無ければ null）
+    resume: resumeStore && {
+      save: (data) => resumeStore.save(data),
+      read: () => resumeStore.read(),
+      clear: () => resumeStore.clear(),
+      use: () => resumeStore.use(),
     },
     score,
     lives,
