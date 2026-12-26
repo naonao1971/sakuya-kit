@@ -226,6 +226,42 @@ body.sk-fullscreen .sk-wrap canvas {
   box-shadow: var(--bevel-down);
   transform: translate(-50%, -50%) translateY(2px);
 }
+/* つづきがあるとき（createKit の resume。0.20.0）：スタートが「つづきから」になり、横に「はじめから」が並ぶ */
+.sk-start.sk-start-resume {
+  padding: 8px 10px;
+  line-height: 1.35;
+  /* 2行目に注意書きがあるので、明滅させない */
+  animation: none;
+}
+.sk-start-resume .sk-start-where {
+  color: var(--ink);
+  font-size: 12px;
+}
+.sk-start-resume small {
+  display: block;
+  color: var(--ink);
+  font-size: 11px;
+}
+.sk-fresh {
+  position: absolute;
+  transform: translateY(-50%);
+  z-index: 2;
+  appearance: none;
+  white-space: nowrap;
+  padding: 12px 14px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  border: 2px solid var(--edge-hi);
+  box-shadow: var(--bevel-up);
+  touch-action: manipulation;
+}
+.sk-fresh:active {
+  box-shadow: var(--bevel-down);
+  transform: translateY(-50%) translateY(2px);
+}
 @keyframes sk-blink {
   /* 0.62未満にするとコントラストが4.5:1を割る */
   0%, 60% { opacity: 1; }
@@ -1044,6 +1080,39 @@ body.sk-joyhint-on .sk-joyhintcap {
 }
 .sk-set-row.on .sk-set-val {
   color: var(--gold);
+}
+.sk-set-row[hidden] {
+  display: none;
+}
+/* 確認の窓（つづきを消す前など）。⚙ の上に重ねる */
+.sk-settings.sk-ask {
+  z-index: 70;
+}
+.sk-ask-text {
+  margin: 4px 0 0;
+  text-align: center;
+  white-space: pre-line;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.7;
+}
+.sk-ask-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.sk-ask-btns .sk-settings-close {
+  margin: 0;
+  min-width: 112px;
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+.sk-ask-btns .sk-ask-cancel {
+  border-color: var(--edge-hi);
+  color: var(--ink);
 }
 .sk-settings-keys {
   margin: 10px 0 0;

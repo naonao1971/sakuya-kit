@@ -26,6 +26,7 @@ const KIT_FILES = [
   "src/offline.js",
   "src/play.js",
   "src/ranking.js",
+  "src/resume.js",
   "src/retro.js",
   "src/sfx.js",
   "src/share.js",
