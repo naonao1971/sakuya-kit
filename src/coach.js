@@ -11,7 +11,7 @@
 //   coach.emit("pass");         // 人が操作したとき（その段の on に入っていれば次へ）
 //   coach.tick();               // 毎フレーム（位置合わせと when の見直し。変わったときだけ DOM に触る）
 //
-// steps: [{ id, text, on, target, when, wait, then }]
+// steps: [{ id, text, on, target, when, wait, then, next }]
 //   text   : 文（<b> 可）。関数なら毎回呼ぶ
 //   on     : 進む合図の名前（文字列か配列）
 //   target : 光らせる場所。要素・CSS セレクター・{ left, top, width, height }・それらの配列（同時押し）、またはそれを返す関数。無ければ枠を出さない
@@ -20,6 +20,7 @@
 //            合図は、届いた瞬間に when が true か、直前の tick でこの段の案内を出していれば受け付ける
 //            （パスは蹴った「あと」に emit するとボールを持っていないので、そこで止まらないように。2026-11-29）
 //   then   : この段を終えたときに呼ぶ（例：攻撃の練習から守備の練習へ切り替える）。「つぎへ」で飛ばしたときも呼ぶ
+//   next   : false なら「つぎへ」を出さない（0.23.0〜。スタートを押すまで先へ進めない段など、飛ばしても何も起きない所）
 //
 // dock: () => { left, top, width, height }（0.13.0〜）
 //   吹き出しを、光らせる場所の近くではなく、決まった場所（ゲーム画面の横のパネルなど）に収める。
@@ -62,6 +63,7 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     `<div class="sk-coach-body"><p class="sk-coach-text"></p><div class="sk-coach-foot"><span class="sk-coach-count"></span><button type="button" class="sk-coach-next">つぎへ ›</button><button type="button" class="sk-coach-skip">とばす</button></div></div>`;
   const textEl = bubble.querySelector(".sk-coach-text");
   const countEl = bubble.querySelector(".sk-coach-count");
+  const nextEl = bubble.querySelector(".sk-coach-next");
   document.body.append(ring, bubble);
 
   const finish = (skipped) => {
@@ -74,7 +76,7 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     if (onDone) onDone({ skipped });
   };
   bubble.querySelector(".sk-coach-skip").addEventListener("click", (e) => { e.stopPropagation(); finish(true); });
-  bubble.querySelector(".sk-coach-next").addEventListener("click", (e) => { e.stopPropagation(); advance(false); });
+  nextEl.addEventListener("click", (e) => { e.stopPropagation(); advance(false); });
   // いまの段を終えて次へ（praise: ほめる一言を出すか）
   function advance(praise_) {
     const s = steps[index];
@@ -165,8 +167,9 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
     bubble.style.top = `${top}px`;
   }
 
-  function show(key, text, count, r, els = []) {
+  function show(key, text, count, r, els = [], next = true) {
     setHot(els);
+    if (nextEl.hidden === next) nextEl.hidden = !next;
     if (key !== shownKey) {
       shownKey = key;
       textEl.innerHTML = text;
@@ -225,7 +228,7 @@ export function createCoach({ id, avatar = "", steps, canShow = () => true, onDo
       const text = ok ? textOf(s.text) : textOf(s.wait);
       if (!text) { hide(); return; }
       const t = ok ? resolve(s.target) : { rect: null, els: [] };
-      show(`${index}:${ok}:${text}`, text, `${index + 1}/${steps.length}`, t.rect, t.els);
+      show(`${index}:${ok}:${text}`, text, `${index + 1}/${steps.length}`, t.rect, t.els, s.next !== false);
     },
     // もう一度はじめから（設定などから呼ぶ）
     reset() {
