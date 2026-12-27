@@ -264,6 +264,7 @@ export function injectDom(cfg, canvas) {
     lbOverallMe: q(leaderboard, ".sk-lb-me"),
     lbOverallMore: q(leaderboard, ".sk-lb-more"),
     register: q(leaderboard, ".sk-register"),
+    registerMsg: q(leaderboard, ".sk-register-msg"),
     nick: q(leaderboard, ".sk-nick"),
     xidInput: q(leaderboard, ".sk-xid-input"),
     xidPreview: q(leaderboard, ".sk-xid"),

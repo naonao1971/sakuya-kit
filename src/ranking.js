@@ -26,6 +26,21 @@ function savePlayer(p) {
   }
 }
 
+// この端末で登録した人の X ID（ニックネーム → X ID）。registerAll で1台を回して遊ぶときに使う
+const FAMILY_STORE_KEY = "sakuya-kit:players";
+const FAMILY_MAX = 20;
+function knownPlayers() {
+  const list = readJSON(FAMILY_STORE_KEY, []);
+  return Array.isArray(list) ? list.filter((p) => p && p.nickname) : [];
+}
+function knownXid(nickname) {
+  const p = knownPlayers().find((q) => q.nickname === nickname);
+  return (p && String(p.xid || "")) || "";
+}
+function rememberPlayer({ nickname, xid }) {
+  writeJSON(FAMILY_STORE_KEY, [{ nickname, xid: xid || "" }, ...knownPlayers().filter((p) => p.nickname !== nickname)].slice(0, FAMILY_MAX));
+}
+
 // 端末の localStorage を JSON で読み書きする（保存できない環境では何もしない）
 function readJSON(key, fallback) {
   try {
@@ -177,6 +192,8 @@ export function createRanking({
   maxScore = null,
   labels = {},
   bestOnly = false,
+  // true: 10位に入らない点でも登録できる（0.21.0〜）。家族や友だちで1台を回して遊ぶときのため
+  registerAll = false,
   // 行に足すもの（0.16.0〜）。記録 r を受け取って HTML の文字列を返す（ニックネームの前に出る）。
   // r.stage（どのステージ・絵の記録か）を見て、サムネやリンクを出すのに使う。文字を出すときはタイトル側で escape する
   rowExtra = null,
@@ -189,6 +206,8 @@ export function createRanking({
   let xidState = "empty"; // "empty" | "loading" | "found" | "error"
   let xidToken = 0;
   let scrollTimer = null;
+  let autoXid = ""; // registerAll: 欄に自動で入れた X ID（打ち込まれたものと見分ける）
+  let lastEntry = null; // registerAll: いま登録した人（表の上に「いま〇位」と出す）
 
   const endpoint = () => (gasUrl ? withParams(gasUrl, { game: gameId }) : "");
 
@@ -261,10 +280,25 @@ export function createRanking({
     return overallLoading;
   }
 
+  // registerAll: 10位に入らなかった人にも、登録できたことと順位が分かるようにする
+  function entryHTML() {
+    if (!lastEntry) return "";
+    // 送信待ちの間は、表にある前の記録を見つけて「登録しました」と出してしまわないように、何も出さない
+    if (outbox.some((r) => r.id === lastEntry.id)) return "";
+    const i = cache.findIndex(
+      (r) => playerKey(r) === playerKey(lastEntry) && (bestOnly || Number(r.score) === lastEntry.score),
+    );
+    if (i < 0) return ""; // まだ取り直していない・送信待ち
+    // GAS が返すのは上位100件まで。それより下は順位を出せないので、何も出さない
+    return `<li class="sk-lb-empty sk-lb-entry">登録しました！ ${escapeHTML(lastEntry.nickname)}さんは いま${i + 1}位</li>`;
+  }
+
   function render() {
-    const pending = outbox.length
-      ? `<li class="sk-lb-empty sk-lb-pending">送信待ち ${outbox.length}件 ― つながったら自動で登録します</li>`
-      : "";
+    const pending =
+      entryHTML() +
+      (outbox.length
+        ? `<li class="sk-lb-empty sk-lb-pending">送信待ち ${outbox.length}件 ― つながったら自動で登録します</li>`
+        : "");
     if (!cache.length) {
       dom.lbList.innerHTML =
         (isOffline()
@@ -398,6 +432,7 @@ export function createRanking({
       console.warn(`sakuya-kit: スコア ${score} が maxScore ${maxScore} を超えています`);
       return false;
     }
+    if (registerAll) return true;
     if (bestOnly) {
       // 前に登録した名前で、もう同じかそれより高い記録があれば出さない（登録しても表は変わらないので）
       const saved = loadPlayer();
@@ -427,9 +462,21 @@ export function createRanking({
 
   function showForm() {
     dom.register.classList.add("visible");
+    if (registerAll) {
+      lastEntry = null;
+      render();
+      const score = Number((getResult() || {}).score) || 0;
+      const top10 = cache.length < 10 || score > cache[9].score;
+      dom.registerMsg.textContent = top10
+        ? "TOP10入り！ニックネームを登録してください"
+        : "記録を残せます！ニックネームを登録してください";
+    }
     const saved = loadPlayer();
+    // 前の版で登録した人は名簿にいないので、足しておく（名前を変えて戻したときに X ID が消えないように）
+    if (registerAll && saved.nickname && !knownPlayers().some((p) => p.nickname === saved.nickname)) rememberPlayer(saved);
     dom.nick.value = saved.nickname || "";
     dom.xidInput.value = saved.xid || "";
+    autoXid = dom.xidInput.value;
     dom.submitStatus.textContent = "";
     xidState = "empty";
     setXidPreview(null, "");
@@ -516,7 +563,21 @@ export function createRanking({
     updateSubmit();
   });
   dom.xidInput.addEventListener("blur", () => verifyXid(dom.xidInput.value));
-  dom.nick.addEventListener("input", updateSubmit);
+  dom.nick.addEventListener("input", () => {
+    // registerAll: 1台を回して遊ぶと、前の人の X ID が残ったまま別の人の名前で登録されてしまう
+    // （X ID が同じだと同じ人として数える）。名前を変えたら、この端末でその名前と一緒に登録した
+    // X ID に入れ替える（無ければ空）。自分で打ち込んだ X ID には触らない
+    if (registerAll && dom.xidInput.value === autoXid) {
+      const next = knownXid(dom.nick.value.trim());
+      if (next !== autoXid) {
+        autoXid = next;
+        dom.xidInput.value = next;
+        verifyXid(next);
+        dom.submitStatus.textContent = next ? "" : "名前が変わったので、X の ID を空にしました";
+      }
+    }
+    updateSubmit();
+  });
 
   dom.submit.addEventListener("click", () => {
     const nickname = dom.nick.value.trim();
@@ -552,6 +613,10 @@ export function createRanking({
     const done = (msg) => {
       dom.submitStatus.textContent = msg;
       savePlayer({ nickname: record.nickname, xid: record.xid });
+      if (registerAll) {
+        rememberPlayer(record);
+        lastEntry = { id: record.id, nickname: record.nickname, xid: record.xid, score: record.score };
+      }
       hideForm();
     };
     // 送れなかった記録は送信待ちにためて、つながったら送る
