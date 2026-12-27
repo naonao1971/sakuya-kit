@@ -33,7 +33,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.20.0";
+export const VERSION = "0.21.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -273,6 +273,7 @@ export function createKit(cfg) {
     overallPreview: cfg.overallPreview,
     maxScore: cfg.maxScore,
     bestOnly: !!cfg.bestOnly,
+    registerAll: !!cfg.registerAll,
     labels: cfg.rankingLabels,
   });
 

@@ -106,6 +106,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `hiScoreKey` | `sakuya-kit:hi:<gameId>` | 旧版のハイスコアを引き継ぐときに、旧版の localStorage のキーを指定 |
 | `maxScore` | なし | これを超える記録は登録フォームを出さない（GAS の `_games` のスコア上限と同じ値にする） |
 | `bestOnly` | `false` | `true` で TOP10 を 1人1行に（同じ人はいちばん高い記録だけ。X ID、無ければニックネームで見分ける） |
+| `registerAll` | `false` | `true` で、10位に入らない点でも登録できる（0点と `maxScore` 超えは除く）。登録のあと「いま〇位」と出し、名前を変えると、X ID もその人のもの（この端末で登録したことがあれば）に入れ替え、無ければ空にする。1台を回して遊ぶ大会向け。`bestOnly` と一緒に使うのがおすすめ（0.21.0〜） |
 | `rankingLabels` | `{ clear: "クリア", progress: "進行" }` | ランキングの2段目の言葉（ラリーなら `progress: "踏破"`） |
 | `controls.stick` | `true` | 左半分のバーチャルスティック |
 | `controls.stickArea` | `"left"` | スティックを出せる範囲。`"canvas"` にすると canvas の上ならどこでも（迷路系向け） |

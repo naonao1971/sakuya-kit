@@ -1141,7 +1141,8 @@ body.sk-joyhint-on .sk-joyhintcap {
 .sk-lb-empty.sk-lb-offline {
   color: var(--dim);
 }
-.sk-lb-empty.sk-lb-pending {
+.sk-lb-empty.sk-lb-pending,
+.sk-lb-empty.sk-lb-entry {
   color: var(--gold);
 }
 
