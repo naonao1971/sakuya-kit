@@ -13,6 +13,7 @@
  *  _games   : タイトルの一覧（このシートだけ手で編集する）
  *             gameId | タイトル | シート名 | 総合に含める | スコア上限 | 影の版
  *             影の版: 1位の人の走りを残すタイトルだけ書く（例 k1）。空なら残さない。コースや速さを変えたら k2 にする
+ *             （そのときは「シート名」も新しくする。古い記録が1位に残っていると、それを抜くまで影は出ない）
  *             スコア上限を超える記録（と負の値）は受け付けない（空欄なら上限なし）。
  *             ここに無い gameId の記録は受け付けない（"invalid game"）。新しいタイトルを足すときは、
  *             先にここへ1行書く（2026-12-06 から。前は初めての記録で自動で行が足されていたので、
@@ -338,31 +339,39 @@ function ghostRow_(gameId) {
   return { row: 0, rid: "", score: -1, data: "" };
 }
 
-// 使える影だけを返す（版が今と同じで、元の記録がシートに残っているもの）。無ければ null
+// 今の1位の記録 { rid, nickname, score }。無ければ null（同点なら先に登録した方。TOP10 の並びと同じ）
+function topRecord_(game) {
+  const sheet = scoreSheet_(game.sheet, false);
+  const values = sheet ? sheet.getDataRange().getValues() : [];
+  if (!values.length) return null;
+  const m = columnMap_(values[0]);
+  if (m.rid === undefined || m.score === undefined || m.nickname === undefined) return null;
+  let top = null;
+  for (let i = 1; i < values.length; i++) {
+    const nickname = String(values[i][m.nickname] == null ? "" : values[i][m.nickname]);
+    const score = Number(values[i][m.score] || 0);
+    if (nickname && (!top || score > top.score)) top = { rid: String(values[i][m.rid]), nickname: nickname, score: score };
+  }
+  return top;
+}
+
+// 今の1位の人の影だけを返す。1位の人の影が無ければ、2位以下の影は出さずに null
 function currentGhost_(game) {
   if (!game.ghostVer) return null;
   const g = ghostRow_(game.id);
   if (!g.row || g.data.indexOf(game.ghostVer + ":") !== 0) return null;
-  const sheet = scoreSheet_(game.sheet, false);
-  if (!sheet) return null;
-  const values = sheet.getDataRange().getValues();
-  const m = columnMap_(values[0]);
-  if (m.rid === undefined) return null;
-  for (let i = 1; i < values.length; i++) {
-    if (String(values[i][m.rid]) === g.rid && Number(values[i][m.score]) === g.score) {
-      return { nickname: String(values[i][m.nickname] || ""), score: g.score, data: g.data };
-    }
-  }
-  return null;
+  const top = topRecord_(game);
+  if (!top || !top.rid || top.rid !== g.rid || top.score !== g.score) return null;
+  return { nickname: top.nickname, score: g.score, data: g.data };
 }
 
-// 今の影より上の記録なら書きかえる。形が合わないものは残さない
+// 今入れた記録が1位なら、影を書きかえる。形が合わないものは残さない
 function saveGhost_(game, rid, score, ghost) {
   const data = String(ghost || "");
   if (!game.ghostVer || !rid || data.length > GHOST_MAX) return;
   if (data.indexOf(game.ghostVer + ":") !== 0 || !/^[A-Za-z0-9_-]+$/.test(data.slice(game.ghostVer.length + 1))) return;
-  const cur = currentGhost_(game);
-  if (cur && cur.score >= score) return;
+  const top = topRecord_(game);
+  if (!top || top.rid !== rid) return;
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(GHOSTS_SHEET);
   if (!sh) {

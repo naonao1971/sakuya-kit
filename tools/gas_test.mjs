@@ -53,15 +53,31 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   add("kart", 9500, "k1:CCCC"); // 上の記録で入れ替わる
   assert.equal(top().nickname, "Nr3");
   assert.equal(add("kart", 13000, "k1:XXXX").success, false); // 上限を超える記録は影も残さない
-  for (const bad of ["k0:DDDD", "k1:=A1()", "k1:", "k1:" + "A".repeat(8000), { a: 1 }]) assert.equal(add("kart", 9600, bad).success, true);
+  // 1位の人の影が残せないときは、2位の影を「1位」として出さない
+  const remove = (id) => s.sheets.kart.v.splice(s.sheets.kart.v.findIndex((r) => r.includes(id)), 1);
+  for (const bad of ["k0:DDDD", "k1:=A1()", "k1:", "k1:" + "A".repeat(8000), { a: 1 }, null]) {
+    assert.equal(add("kart", 9600, bad, "bad").success, true);
+    assert.equal(top(), null);
+    add("kart", 9550, "k1:GGGG", "second"); // 2位の影で書きかえない
+    assert.equal(top(), null);
+    remove("bad");
+    remove("second");
+    assert.equal(top().data, "k1:CCCC"); // その記録を消せば、元の1位の影に戻る
+  }
+  add("kart", 9500, "k1:HHHH", "tie"); // 同点は先に出した方
   assert.equal(top().data, "k1:CCCC");
+  remove("tie");
+  assert.equal(add("kart", 9700, "k1:IIII", "=A1()").success, true); // 記録IDの記号は落ちるので、式は入らない
+  assert.equal(s.sheets._ghosts.v[1][1], "A1");
+  assert.equal(top().data, "k1:IIII");
+  remove("A1");
   assert.equal(s.sheets._ghosts.v.length, 2); // 見出しと1行だけ
-  s.sheets.kart.v.splice(s.sheets.kart.v.findIndex((r) => r.includes("r3")), 1); // 記録を消すと影も出ない
-  assert.equal(top(), null);
-  add("kart", 7000, "k1:EEEE"); // そのあとは、次に来た影から残す
-  assert.equal(top().score, 7000);
+  assert.equal(top(), null); // 記録を消すと影も出ない
+  add("kart", 9800, "k1:EEEE"); // そのあとは、次の1位から残す
+  assert.equal(top().score, 9800);
   s.sheets._games.v[1][5] = "k2"; // 版を上げると古い影は出ない
   assert.equal(top(), null);
+  s.sheets._games.v[1][2] = "kart2"; // 記録のシートも新しくすると、最初の記録から残る
   add("kart", 100, "k2:FFFF");
   assert.equal(top().data, "k2:FFFF");
   // 影の版が空のゲームは今までどおり
