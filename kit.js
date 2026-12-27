@@ -879,15 +879,18 @@ export function createKit(cfg) {
     const inset = 6;
     left = Math.max(halfW + inset, Math.min(rect.width - halfW - inset, left));
     top = Math.max(halfH + inset, Math.min(rect.height - halfH - inset, top));
-    dom.start.style.left = `${left}px`;
-    dom.start.style.top = `${top}px`;
+    // canvas が外枠より狭いと（横持ちの Safari など）左右に余白ができる。その分を足してゲーム画面の中心に合わせる
+    const ox = canvas.offsetLeft;
+    const oy = canvas.offsetTop;
+    dom.start.style.left = `${ox + left}px`;
+    dom.start.style.top = `${oy + top}px`;
     if (freshBtn && resumeShown) {
       // 「はじめから」は「つづきから」の右。入らなければ左
       const gap = 10;
       const w = freshBtn.offsetWidth;
       const right = left + halfW + gap;
-      freshBtn.style.left = `${right + w <= rect.width - inset ? right : Math.max(inset, left - halfW - gap - w)}px`;
-      freshBtn.style.top = `${top}px`;
+      freshBtn.style.left = `${ox + (right + w <= rect.width - inset ? right : Math.max(inset, left - halfW - gap - w))}px`;
+      freshBtn.style.top = `${oy + top}px`;
     }
   }
   function positionBack() {
@@ -902,8 +905,8 @@ export function createKit(cfg) {
   }
   function positionPause() {
     const rect = canvas.getBoundingClientRect();
-    dom.pause.style.left = `${rect.width / 2}px`;
-    dom.pause.style.top = `${rect.height / 2}px`;
+    dom.pause.style.left = `${canvas.offsetLeft + rect.width / 2}px`;
+    dom.pause.style.top = `${canvas.offsetTop + rect.height / 2}px`;
   }
   const PAD_INSET = 8;
   function positionPad() {
@@ -936,6 +939,7 @@ export function createKit(cfg) {
     const ro = new ResizeObserver(() => repositionAll());
     ro.observe(canvas);
     ro.observe(dom.start);
+    ro.observe(dom.wrap); // 外枠だけ幅が変わると canvas の左右の余白が動く
   }
 
   // ---- 縦持ち案内（スマホのみ。毎フレーム引き直す） ----
