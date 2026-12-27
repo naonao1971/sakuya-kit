@@ -38,7 +38,7 @@ function knownXid(nickname) {
   return (p && String(p.xid || "")) || "";
 }
 function rememberPlayer({ nickname, xid }) {
-  writeJSON(FAMILY_STORE_KEY, [{ nickname, xid }, ...knownPlayers().filter((p) => p.nickname !== nickname)].slice(0, FAMILY_MAX));
+  writeJSON(FAMILY_STORE_KEY, [{ nickname, xid: xid || "" }, ...knownPlayers().filter((p) => p.nickname !== nickname)].slice(0, FAMILY_MAX));
 }
 
 // 端末の localStorage を JSON で読み書きする（保存できない環境では何もしない）
@@ -283,6 +283,8 @@ export function createRanking({
   // registerAll: 10位に入らなかった人にも、登録できたことと順位が分かるようにする
   function entryHTML() {
     if (!lastEntry) return "";
+    // 送信待ちの間は、表にある前の記録を見つけて「登録しました」と出してしまわないように、何も出さない
+    if (outbox.some((r) => r.id === lastEntry.id)) return "";
     const i = cache.findIndex(
       (r) => playerKey(r) === playerKey(lastEntry) && (bestOnly || Number(r.score) === lastEntry.score),
     );
@@ -470,6 +472,8 @@ export function createRanking({
         : "記録を残せます！ニックネームを登録してください";
     }
     const saved = loadPlayer();
+    // 前の版で登録した人は名簿にいないので、足しておく（名前を変えて戻したときに X ID が消えないように）
+    if (registerAll && saved.nickname && !knownPlayers().some((p) => p.nickname === saved.nickname)) rememberPlayer(saved);
     dom.nick.value = saved.nickname || "";
     dom.xidInput.value = saved.xid || "";
     autoXid = dom.xidInput.value;
@@ -611,7 +615,7 @@ export function createRanking({
       savePlayer({ nickname: record.nickname, xid: record.xid });
       if (registerAll) {
         rememberPlayer(record);
-        lastEntry = { nickname: record.nickname, xid: record.xid, score: record.score };
+        lastEntry = { id: record.id, nickname: record.nickname, xid: record.xid, score: record.score };
       }
       hideForm();
     };
