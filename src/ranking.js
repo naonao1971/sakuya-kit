@@ -197,6 +197,8 @@ export function createRanking({
   // 行に足すもの（0.16.0〜）。記録 r を受け取って HTML の文字列を返す（ニックネームの前に出る）。
   // r.stage（どのステージ・絵の記録か）を見て、サムネやリンクを出すのに使う。文字を出すときはタイトル側で escape する
   rowExtra = null,
+  // スコアの見せ方（0.22.0〜）。記録 r を受け取って文字を返す（タイムを競うゲームで「1分15.80秒」と出すなど）。並びは今までどおり score の大きい順
+  scoreText = null,
 }) {
   const L = { clear: "クリア", progress: "進行", ...labels };
   let cache = [];
@@ -293,6 +295,26 @@ export function createRanking({
     return `<li class="sk-lb-empty sk-lb-entry">登録しました！ ${escapeHTML(lastEntry.nickname)}さんは いま${i + 1}位</li>`;
   }
 
+  function scoreLabel(r) {
+    const n = Math.floor(Number(r.score) || 0);
+    if (!scoreText) return String(n);
+    try {
+      return String(scoreText(r) ?? n);
+    } catch (e) {
+      console.warn("sakuya-kit: scoreText でエラー", e);
+      return String(n);
+    }
+  }
+
+  // いちばん上の人の走り（影）を取る。{ nickname, score, data } か、無ければ null（影を使わないゲーム・古い GAS・通信できないとき）
+  function fetchGhost() {
+    if (!gasUrl || isOffline()) return Promise.resolve(null);
+    return fetch(withParams(gasUrl, { game: gameId, action: "ghost" }), { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => (d && d.ghost && typeof d.ghost.data === "string" ? d.ghost : null))
+      .catch(() => null);
+  }
+
   function render() {
     const pending =
       entryHTML() +
@@ -325,7 +347,7 @@ export function createRanking({
             <span class="sk-lb-rank">${medal}</span>
             <span class="sk-lb-name">${extra ? `<span class="sk-lb-extra">${extra}</span>` : ""}${deviceIcon ? `<span title="${escapeHTML(r.device)}">${deviceIcon}</span> ` : ""}${escapeHTML(r.nickname)}</span>
             <span class="sk-lb-xname">${xPart}</span>
-            <span class="sk-lb-score">${Math.floor(Number(r.score) || 0)}</span>
+            <span class="sk-lb-score">${escapeHTML(scoreLabel(r))}</span>
             ${subLineHTML(cnp, r, L)}
             ${rosterHTML(cnp, r.rescued)}
           </li>`;
@@ -610,6 +632,8 @@ export function createRanking({
       // どのステージ・絵の記録か（0.16.0〜。GAS の「ステージ」列。送らないゲームは空）
       stage: result.stage != null ? String(result.stage) : "",
     };
+    // 走りの影（0.22.0〜。GAS は、その時点でいちばん上の1人分だけ残す）
+    if (result.ghost) record.ghost = String(result.ghost);
     const done = (msg) => {
       dom.submitStatus.textContent = msg;
       savePlayer({ nickname: record.nickname, xid: record.xid });
@@ -656,6 +680,7 @@ export function createRanking({
     load,
     render,
     loadOverall,
+    fetchGhost,
     setTab,
     qualifies,
     setVisible,

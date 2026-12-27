@@ -33,7 +33,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.21.0";
+export const VERSION = "0.22.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -275,6 +275,7 @@ export function createKit(cfg) {
     bestOnly: !!cfg.bestOnly,
     registerAll: !!cfg.registerAll,
     labels: cfg.rankingLabels,
+    scoreText: cfg.scoreText,
   });
 
   // ---- CLEAR / GAME OVER の演出動画 ----
@@ -1267,6 +1268,7 @@ export function createKit(cfg) {
       cnp: r.cnp != null ? r.cnp : rescued.length,
       progress: r.progress != null ? Math.max(0, Math.min(100, Math.round(r.progress))) : r.cleared ? 100 : null,
       newRecord: score.commit(finalScore),
+      ghost: r.ghost || null, // 走りの影（文字列）。登録するとき一緒に送る
       rank: r.rank !== false, // false：上位に入る点でも、ランキングの登録の窓を出さない（練習・勝ち抜き戦の途中など）
     };
     phase = "over";
