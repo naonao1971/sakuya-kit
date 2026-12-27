@@ -6,11 +6,13 @@
  *
  *   GET  <URL>?game=scramble                  → そのタイトルの上位記録
  *   GET  <URL>?action=overall                 → 総合ランキング
+ *   GET  <URL>?game=kart&action=ghost         → いちばん上の人の走り（影）。使うのは「影の版」を書いたタイトルだけ
  *   POST <URL>?game=scramble  {action:"add", record:{...}}
  *
  * ── シートの構成 ──────────────────────────────────────────
  *  _games   : タイトルの一覧（このシートだけ手で編集する）
- *             gameId | タイトル | シート名 | 総合に含める | スコア上限
+ *             gameId | タイトル | シート名 | 総合に含める | スコア上限 | 影の版
+ *             影の版: 1位の人の走りを残すタイトルだけ書く（例 k1）。空なら残さない。コースや速さを変えたら k2 にする
  *             スコア上限を超える記録（と負の値）は受け付けない（空欄なら上限なし）。
  *             ここに無い gameId の記録は受け付けない（"invalid game"）。新しいタイトルを足すときは、
  *             先にここへ1行書く（2026-12-06 から。前は初めての記録で自動で行が足されていたので、
@@ -22,6 +24,7 @@
  *             列は「位置」ではなく「1行目の見出し」で読み書きする。旧版の各タイトルの
  *             シート（列の並びや名前が少し違う）をそのままコピーして使える。
  *             見出しの読み替え: 踏破率/進行度 → 進行度、回収CNP/救出数 → 回収CNP
+ *  _ghosts  : 1位の人の走り（影）。タイトルごとに1行だけで、上の記録が出たら書きかえる。自動で作られる
  *  "_" で始まるシートはスコアのシートとして扱わない。
  *  「ステージ」列：どのステージ（コース・絵など）の記録か。ゲームが送ってきたときだけ入る。
  *             送らないゲーム・古い kit のゲームは空のまま（今までどおり入る・並ぶ）。
@@ -53,7 +56,10 @@
  */
 
 const GAMES_SHEET = "_games";
-const GAMES_HEADERS = ["gameId", "タイトル", "シート名", "総合に含める", "スコア上限"];
+const GAMES_HEADERS = ["gameId", "タイトル", "シート名", "総合に含める", "スコア上限", "影の版"];
+const GHOSTS_SHEET = "_ghosts";
+const GHOSTS_HEADERS = ["gameId", "記録ID", "スコア", "影"];
+const GHOST_MAX = 8000; // 影の長さの上限（文字）
 // _games が無いときに最初に書く行（スコア上限は旧版の各タイトルの GAS の MAX_SCORE）
 const INITIAL_GAMES = [
   ["scramble", "咲耶スクランブル", "ranking", true, ""],
@@ -113,6 +119,7 @@ function readGames_() {
         sheet: String(r[2] || id).trim(),
         overall: r[3] === true || String(r[3]).toUpperCase() === "TRUE",
         maxScore: r[4] === "" || r[4] == null ? null : Number(r[4]),
+        ghostVer: String(r[5] == null ? "" : r[5]).trim(),
       };
     });
 }
@@ -319,6 +326,53 @@ function overall_() {
   return data;
 }
 
+// ── 1位の人の走り（影） ───────────────────────────────────
+
+// タイトルの影の行。{ row: 行番号（無ければ0）, rid, score, data }
+function ghostRow_(gameId) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(GHOSTS_SHEET);
+  const rows = sh ? sh.getDataRange().getValues() : [];
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]) === gameId) return { row: i + 1, rid: String(rows[i][1]), score: Number(rows[i][2]), data: String(rows[i][3]) };
+  }
+  return { row: 0, rid: "", score: -1, data: "" };
+}
+
+// 使える影だけを返す（版が今と同じで、元の記録がシートに残っているもの）。無ければ null
+function currentGhost_(game) {
+  if (!game.ghostVer) return null;
+  const g = ghostRow_(game.id);
+  if (!g.row || g.data.indexOf(game.ghostVer + ":") !== 0) return null;
+  const sheet = scoreSheet_(game.sheet, false);
+  if (!sheet) return null;
+  const values = sheet.getDataRange().getValues();
+  const m = columnMap_(values[0]);
+  if (m.rid === undefined) return null;
+  for (let i = 1; i < values.length; i++) {
+    if (String(values[i][m.rid]) === g.rid && Number(values[i][m.score]) === g.score) {
+      return { nickname: String(values[i][m.nickname] || ""), score: g.score, data: g.data };
+    }
+  }
+  return null;
+}
+
+// 今の影より上の記録なら書きかえる。形が合わないものは残さない
+function saveGhost_(game, rid, score, ghost) {
+  const data = String(ghost || "");
+  if (!game.ghostVer || !rid || data.length > GHOST_MAX) return;
+  if (data.indexOf(game.ghostVer + ":") !== 0 || !/^[A-Za-z0-9_-]+$/.test(data.slice(game.ghostVer.length + 1))) return;
+  const cur = currentGhost_(game);
+  if (cur && cur.score >= score) return;
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(GHOSTS_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(GHOSTS_SHEET);
+    sh.appendRow(GHOSTS_HEADERS);
+  }
+  const row = ghostRow_(game.id).row || sh.getLastRow() + 1;
+  sh.getRange(row, 1, 1, 4).setValues([[game.id, rid, score, data]]);
+}
+
 // ── Web App ────────────────────────────────────────────────
 
 function doGet(e) {
@@ -327,6 +381,7 @@ function doGet(e) {
 
   const game = resolveGame_(p.game);
   if (!game) return jsonOut_({ records: [], error: "invalid game" });
+  if (p.action === "ghost") return jsonOut_({ ghost: currentGhost_(game) });
   const records = readRecords_(scoreSheet_(game.sheet, false))
     .sort(function (a, b) {
       return b.score - a.score;
@@ -388,6 +443,11 @@ function doPost(e) {
           if (m[f] !== undefined) row[m[f]] = values[f];
         });
         sheet.appendRow(row);
+        try {
+          if (rec.ghost) saveGhost_(game, rid, score, rec.ghost);
+        } catch (err) {
+          /* 影が残せなくても、記録の登録は成功のまま */
+        }
       } finally {
         lock.releaseLock();
       }
