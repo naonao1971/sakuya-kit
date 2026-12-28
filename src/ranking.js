@@ -29,6 +29,7 @@ function savePlayer(p) {
 // この端末で登録した人の X ID（ニックネーム → X ID）。registerAll で1台を回して遊ぶときに使う
 const FAMILY_STORE_KEY = "sakuya-kit:players";
 const FAMILY_MAX = 20;
+const GAS_LIST_MAX = 100; // GAS が返す記録の数の上限（gas/apps-script.gs の MAX_RECORDS_RETURNED）
 function knownPlayers() {
   const list = readJSON(FAMILY_STORE_KEY, []);
   return Array.isArray(list) ? list.filter((p) => p && p.nickname) : [];
@@ -199,9 +200,11 @@ export function createRanking({
   rowExtra = null,
   // スコアの見せ方（0.22.0〜）。記録 r を受け取って文字を返す（タイムを競うゲームで「1分15.80秒」と出すなど）。並びは今までどおり score の大きい順
   scoreText = null,
+  // 1つのゲームで、ランキングを何本か持つとき（0.25.0〜）。[{ gameId, title, maxScore }]。
+  // 画面に出すのはいつも1本だけで、use(gameId) で切り替える。渡さなければ今までどおり gameId の1本だけ
+  boards = null,
 }) {
   const L = { clear: "クリア", progress: "進行", ...labels };
-  let cache = [];
   let tab = "game";
   let overallData = null;
   let overallLoading = null;
@@ -209,25 +212,51 @@ export function createRanking({
   let xidToken = 0;
   let scrollTimer = null;
   let autoXid = ""; // registerAll: 欄に自動で入れた X ID（打ち込まれたものと見分ける）
-  let lastEntry = null; // registerAll: いま登録した人（表の上に「いま〇位」と出す）
 
-  const endpoint = () => (gasUrl ? withParams(gasUrl, { game: gameId }) : "");
+  const endpoint = (b) => (gasUrl ? withParams(gasUrl, { game: b.id }) : "");
 
   // ── オフラインのスコアを後で送る（F2） ──
   // 送れなかった記録は「送信待ち」として端末にため、つながったとき（online）と次に開いたときに送る。
   // 最後に取れた TOP10 も端末に残し、オフラインではそれで表示と TOP10 入りの判定をする
-  const OUTBOX_KEY = `sakuya-kit:outbox:${gameId}`;
-  const RANK_CACHE_KEY = `sakuya-kit:rank:${gameId}`;
-  let outbox = readJSON(OUTBOX_KEY, []);
-  if (!Array.isArray(outbox)) outbox = [];
-  let showingSaved = false; // 端末に残した TOP10 を出しているか
-  let flushing = false;
+  // ランキング1本ぶんの中身。通信の途中で use() されても、記録・送信待ち・取れた表がほかの1本に混ざらないように、
+  // どの関数も「いま出しているもの」ではなく、受け取った b を読み書きする
+  function createBoard({ gameId: id, title = "", maxScore: max = null }) {
+    const outboxKey = `sakuya-kit:outbox:${id}`;
+    const saved = readJSON(outboxKey, []);
+    return {
+      id,
+      title,
+      maxScore: max,
+      outboxKey,
+      rankKey: `sakuya-kit:rank:${id}`,
+      cache: [],
+      outbox: Array.isArray(saved) ? saved : [],
+      showingSaved: false, // 端末に残した TOP10 を出しているか
+      flushing: false,
+      lastEntry: null, // registerAll: いま登録した人（表の上に「いま〇位」と出す）
+      loading: 0, // 取りにいっている本数
+      loadedAt: 0, // 最後に取れた時刻
+      full: false, // GAS が返す上限（100件）まで届いたか（それより下の順位は分からない）
+      closed: false, // まだ _games に行が無い（登録を受け付けない）
+    };
+  }
+  const multi = Array.isArray(boards) && boards.length > 0;
+  const boardList = (multi ? boards : [{ gameId, maxScore }]).map(createBoard);
+  if (!boardList.some((b) => b.id === gameId)) boardList.unshift(createBoard({ gameId, maxScore }));
+  let cur = boardList.find((b) => b.id === gameId); // 画面に出している1本
+  let formBoard = cur; // 登録の窓を出したときの1本。窓が出ている間に use() されても、送り先は変わらない
+  const BOARD_FRESH_MS = 60000; // 切り替えたとき、これより新しければ取り直さない
   const overallOn = !!gasUrl && overall !== false;
   // 総合タブは TOP3 だけ見せ、続きは naoblock.jp（ゲームセンター）へ。overallLink: false で従来どおり TOP10 を出す
   const moreUrl = overallLink ? withFrom(overallLink, gameId) : "";
   const overallLimit = moreUrl ? overallPreview : 10;
 
   // ── 「このゲーム / 総合」の切り替え ──
+  function renderTitle() {
+    dom.lbTitle.textContent =
+      tab === "overall" ? `🏆 総合ランキング TOP${overallLimit}` : cur.title ? `${cur.title} TOP10` : "🏆 TOP10 ランキング";
+  }
+  if (cur.title) renderTitle();
   function setTab(next) {
     tab = next;
     for (const b of dom.lbTabs.querySelectorAll(".sk-lb-tab")) {
@@ -235,7 +264,7 @@ export function createRanking({
     }
     dom.lbList.hidden = tab !== "game";
     dom.lbOverall.hidden = tab !== "overall";
-    dom.lbTitle.textContent = tab === "overall" ? `🏆 総合ランキング TOP${overallLimit}` : "🏆 TOP10 ランキング";
+    renderTitle();
     if (tab === "overall") loadOverall(false);
   }
   if (overallOn) {
@@ -284,6 +313,7 @@ export function createRanking({
 
   // registerAll: 10位に入らなかった人にも、登録できたことと順位が分かるようにする
   function entryHTML() {
+    const { lastEntry, outbox, cache } = cur;
     if (!lastEntry) return "";
     // 送信待ちの間は、表にある前の記録を見つけて「登録しました」と出してしまわないように、何も出さない
     if (outbox.some((r) => r.id === lastEntry.id)) return "";
@@ -307,21 +337,28 @@ export function createRanking({
   }
 
   // いちばん上の人の走り（影）を取る。{ nickname, score, data } か、無ければ null（影を使わないゲーム・古い GAS・通信できないとき）
-  function fetchGhost() {
+  // ランキングが何本かあるときは、fetchGhost(gameId) で、どれの1位かを選べる（渡さなければ、いま出しているもの）
+  function fetchGhost(id = cur.id) {
     if (!gasUrl || isOffline()) return Promise.resolve(null);
-    return fetch(withParams(gasUrl, { game: gameId, action: "ghost" }), { cache: "no-store" })
+    return fetch(withParams(gasUrl, { game: id, action: "ghost" }), { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => (d && d.ghost && typeof d.ghost.data === "string" ? d.ghost : null))
       .catch(() => null);
   }
 
   function render() {
+    const { cache, outbox, showingSaved } = cur;
     const pending =
       entryHTML() +
       (outbox.length
         ? `<li class="sk-lb-empty sk-lb-pending">送信待ち ${outbox.length}件 ― つながったら自動で登録します</li>`
         : "");
     if (!cache.length) {
+      // 切り替えた直後に「まだ記録がありません」と言い切らない
+      if (multi && cur.loading && !cur.loadedAt && !isOffline()) {
+        dom.lbList.innerHTML = '<li class="sk-lb-empty">読み込み中...</li>' + pending;
+        return;
+      }
       dom.lbList.innerHTML =
         (isOffline()
           ? '<li class="sk-lb-empty">オフラインのため、ランキングは表示できません</li>'
@@ -372,53 +409,103 @@ export function createRanking({
     });
   };
 
-  function fetchList() {
+  const renderIf = (b) => {
+    if (b === cur) render();
+  };
+  function fetchList(b) {
     if (!gasUrl) {
-      render();
+      renderIf(b);
       return Promise.resolve(false);
     }
-    return fetch(endpoint(), { cache: "no-store" })
+    b.loading++;
+    return fetch(endpoint(b), { cache: "no-store" })
       .then((r) => r.json())
       .then((d) => {
-        cache = (d.records || []).slice().sort((a, b) => b.score - a.score);
-        if (bestOnly) cache = bestPerPlayer(cache);
-        showingSaved = false;
-        writeJSON(RANK_CACHE_KEY, cache.slice(0, 10));
-        render();
+        const list = (d.records || []).slice().sort((x, y) => y.score - x.score);
+        b.full = list.length >= GAS_LIST_MAX;
+        b.cache = bestOnly ? bestPerPlayer(list) : list;
+        b.closed = multi && d.error === "invalid game";
+        b.showingSaved = false;
+        b.loadedAt = Date.now();
+        writeJSON(b.rankKey, b.cache.slice(0, 10));
         return true;
       })
       .catch(() => {
-        if (!cache.length) {
-          const saved = readJSON(RANK_CACHE_KEY, []);
+        if (!b.cache.length) {
+          const saved = readJSON(b.rankKey, []);
           if (Array.isArray(saved) && saved.length) {
-            cache = saved;
-            showingSaved = true;
+            b.cache = saved;
+            b.showingSaved = true;
           }
         }
-        render();
         return false;
+      })
+      .then((ok) => {
+        b.loading--;
+        renderIf(b);
+        return ok;
       });
   }
-  function load() {
-    return fetchList().then((ok) => {
-      if (ok && outbox.length) flushOutbox();
+  function load(b = cur) {
+    return fetchList(b).then((ok) => {
+      if (ok && b.outbox.length) flushOutbox(b);
+    });
+  }
+  // kit が最初に1回だけ呼ぶ。何本かあるときは、ゲームが起動の続きで use() するのを待ってから、出す1本だけを取りにいく
+  function start() {
+    if (!multi) {
+      load();
+      return;
+    }
+    queueMicrotask(() => {
+      if (!cur.loading) load();
+      for (const b of boardList) if (b !== cur) flushOutbox(b); // 前に送れなかった記録は、出していないものも送る
     });
   }
 
-  function postRecord(record) {
-    return fetch(endpoint(), { method: "POST", body: JSON.stringify({ action: "add", game: gameId, record }) }).then((r) =>
+  // 出すランキングを切り替える。登録の窓は、出したときの1本のまま
+  function use(id) {
+    const b = boardList.find((x) => x.id === id);
+    if (!b) {
+      console.warn(`sakuya-kit: ranking.use("${id}") は boards にありません`);
+      return false;
+    }
+    if (b === cur) return true;
+    cur = b;
+    renderTitle();
+    if (!b.loading && Date.now() - b.loadedAt > BOARD_FRESH_MS) load(b);
+    render();
+    return true;
+  }
+
+  // この点が、いま出しているランキングの何位にあたるか（0.25.0〜）。まだ取れていない・点が無いときは null
+  //   { place, best, over }：best が false なら、登録ずみの自分の記録のほうが上で、place はその順位。
+  //   over が true なら、GAS が返す100件より下で、正しい順位は分からない
+  function placeOf(score) {
+    const b = cur;
+    if (!b.loadedAt || b.closed || !(score > 0)) return null;
+    const saved = loadPlayer();
+    const mine = saved.nickname ? b.cache.findIndex((r) => playerKey(r) === playerKey(saved)) : -1;
+    if (bestOnly && mine >= 0 && Number(b.cache[mine].score) >= score) return { place: mine + 1, best: false, over: false };
+    // 同じ点は、先に登録した人が上
+    const above = b.cache.filter((r, i) => !(bestOnly && i === mine) && Number(r.score) >= score).length;
+    return { place: above + 1, best: true, over: b.full && above >= b.cache.length - (bestOnly && mine >= 0 ? 1 : 0) };
+  }
+
+  function postRecord(b, record) {
+    return fetch(endpoint(b), { method: "POST", body: JSON.stringify({ action: "add", game: b.id, record }) }).then((r) =>
       r.json()
     );
   }
 
   // 送信待ちを古い順に送る。通信できなければそこで止め、残りは次の機会に
-  async function flushOutbox() {
-    if (flushing || !outbox.length || !gasUrl || isOffline()) return;
-    flushing = true;
+  async function flushOutbox(b) {
+    if (b.flushing || !b.outbox.length || !gasUrl || isOffline()) return;
+    b.flushing = true;
     let sent = 0;
     try {
-      while (outbox.length) {
-        const rec = { ...outbox[0] };
+      while (b.outbox.length) {
+        const rec = { ...b.outbox[0] };
         if (rec.xidPending) {
           // オフラインで入れた X ID は、送る直前に確かめる。見つからなければ外して送る
           const ok = rec.xid ? await checkXid(rec.xid) : true;
@@ -428,27 +515,30 @@ export function createRanking({
         }
         let d;
         try {
-          d = await postRecord(rec);
+          d = await postRecord(b, rec);
         } catch (e) {
           break; // 通信できない。残りは次に
         }
         if (!d.success) console.warn("sakuya-kit: 送信待ちの記録を GAS が受け付けませんでした", d.error, rec);
-        outbox.shift(); // 成功（同じ記録IDで入れ済みも含む）か、受け付けられない記録は消す
-        writeJSON(OUTBOX_KEY, outbox);
+        b.outbox.shift(); // 成功（同じ記録IDで入れ済みも含む）か、受け付けられない記録は消す
+        writeJSON(b.outboxKey, b.outbox);
         sent++;
       }
     } finally {
-      flushing = false;
+      b.flushing = false;
     }
     if (sent) {
-      fetchList();
+      fetchList(b);
       if (overallData || tab === "overall") loadOverall(true);
-    } else render();
+    } else renderIf(b);
   }
-  window.addEventListener("online", () => flushOutbox());
+  const flushAll = () => Promise.all(boardList.map((b) => flushOutbox(b)));
+  window.addEventListener("online", () => flushAll());
 
   function qualifies(score) {
+    const { cache, maxScore } = cur;
     if (!(score > 0)) return false;
+    if (cur.closed) return false; // 行が無いランキングは GAS が断るので、窓を出さない
     // 上限を超える記録は GAS が断るので、フォームを出さない（出すと「登録に失敗」になるだけ）
     if (maxScore != null && score > maxScore) {
       console.warn(`sakuya-kit: スコア ${score} が maxScore ${maxScore} を超えています`);
@@ -484,8 +574,11 @@ export function createRanking({
 
   function showForm() {
     dom.register.classList.add("visible");
+    formBoard = cur;
+    const { cache } = cur;
+    if (multi) dom.registerMsg.textContent = `${cur.title ? cur.title + " " : ""}TOP10入り！ニックネームを登録してください`;
     if (registerAll) {
-      lastEntry = null;
+      cur.lastEntry = null;
       render();
       const score = Number((getResult() || {}).score) || 0;
       const top10 = cache.length < 10 || score > cache[9].score;
@@ -617,6 +710,7 @@ export function createRanking({
       dom.submitStatus.textContent = "ランキング機能が未設定です（gasUrl 未設定）";
       return;
     }
+    const b = formBoard;
     const result = getResult() || {};
     const record = {
       id: newRecordId(), // 送り直しても二重に入らないよう、記録ごとの番号を付ける（F2）
@@ -639,16 +733,16 @@ export function createRanking({
       savePlayer({ nickname: record.nickname, xid: record.xid });
       if (registerAll) {
         rememberPlayer(record);
-        lastEntry = { id: record.id, nickname: record.nickname, xid: record.xid, score: record.score };
+        b.lastEntry = { id: record.id, nickname: record.nickname, xid: record.xid, score: record.score };
       }
       hideForm();
     };
     // 送れなかった記録は送信待ちにためて、つながったら送る
     const queue = (msg = "オフラインのため送信待ちにしました。つながったら自動で登録します") => {
-      outbox.push(xidState === "pending" && record.xid ? { ...record, xidPending: true } : record);
-      writeJSON(OUTBOX_KEY, outbox);
+      b.outbox.push(xidState === "pending" && record.xid ? { ...record, xidPending: true } : record);
+      writeJSON(b.outboxKey, b.outbox);
       done(msg);
-      render();
+      renderIf(b);
     };
     if (isOffline()) {
       queue();
@@ -657,16 +751,16 @@ export function createRanking({
     // オフラインで入れた X ID が未確認のまま、もうつながっている: 送信待ちに入れてすぐ送る（送る直前に確かめる）
     if (xidState === "pending") {
       queue("登録中...");
-      flushOutbox();
+      flushOutbox(b);
       return;
     }
     dom.submit.disabled = true;
     dom.submitStatus.textContent = "登録中...";
-    postRecord(record)
+    postRecord(b, record)
       .then((d) => {
         if (d.success) {
           done("登録しました！");
-          load();
+          load(b);
           if (overallData || tab === "overall") loadOverall(true);
         } else {
           dom.submitStatus.textContent = "登録に失敗しました: " + (d.error || "");
@@ -677,7 +771,10 @@ export function createRanking({
   });
 
   return {
-    load,
+    start,
+    load: () => load(),
+    use,
+    placeOf,
     render,
     loadOverall,
     fetchGhost,
@@ -691,11 +788,15 @@ export function createRanking({
       return overallData;
     },
     get records() {
-      return cache;
+      return cur.cache;
+    },
+    // いま出しているランキングの gameId
+    get board() {
+      return cur.id;
     },
     get pending() {
-      return outbox.length;
+      return boardList.reduce((n, b) => n + b.outbox.length, 0);
     },
-    flush: () => flushOutbox(),
+    flush: () => flushAll(),
   };
 }

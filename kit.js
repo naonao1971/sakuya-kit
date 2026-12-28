@@ -276,6 +276,7 @@ export function createKit(cfg) {
     registerAll: !!cfg.registerAll,
     labels: cfg.rankingLabels,
     scoreText: cfg.scoreText,
+    boards: cfg.boards,
   });
 
   // ---- CLEAR / GAME OVER の演出動画 ----
@@ -1583,7 +1584,7 @@ export function createKit(cfg) {
   for (const type of ["pointerdown", "keydown"]) window.addEventListener(type, bgmGesture, { capture: true, passive: true });
   bgmScene("title");
 
-  ranking.load();
+  ranking.start();
   requestAnimationFrame(loop);
   return kit;
 }

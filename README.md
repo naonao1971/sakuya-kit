@@ -108,6 +108,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `bestOnly` | `false` | `true` で TOP10 を 1人1行に（同じ人はいちばん高い記録だけ。X ID、無ければニックネームで見分ける） |
 | `registerAll` | `false` | `true` で、10位に入らない点でも登録できる（0点と `maxScore` 超えは除く）。登録のあと「いま〇位」と出し、名前を変えると、X ID もその人のもの（この端末で登録したことがあれば）に入れ替え、無ければ空にする。1台を回して遊ぶ大会向け。`bestOnly` と一緒に使うのがおすすめ（0.21.0〜） |
 | `scoreText` | なし | 記録 `r` を受け取り、TOP10 に出すスコアの文字を返す関数。タイムを競うゲームで「1分15.80秒」と出すなど。並びは `score` の大きい順のまま（0.22.0〜） |
+| `boards` | なし | ランキングを何本か持つとき（コース別など）。`[{ gameId, title, maxScore }]`。最初に出すのは `gameId` と同じもの。`kit.ranking.use(gameId)` で切り替え、画面に出すのはいつも1本。`_games` には1本につき1行書く（0.25.0〜） |
 | `rankingLabels` | `{ clear: "クリア", progress: "進行" }` | ランキングの2段目の言葉（ラリーなら `progress: "踏破"`） |
 | `controls.stick` | `true` | 左半分のバーチャルスティック |
 | `controls.stickArea` | `"left"` | スティックを出せる範囲。`"canvas"` にすると canvas の上ならどこでも（迷路系向け） |
@@ -164,7 +165,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `kit.gameOver(result)` / `kit.setPaused(bool)` / `kit.start()` | `result` は `{ score, cleared, rescued, cnp, progress, rank }`（どれも省略できる）。`rank: false` でランキング登録の窓を出さない |
 | `kit.resume` | `resume` を渡していなければ `null`。`save(中身)`、`read()`、`clear()`、`use()`。下の「一時保存と「つづきから」」を参照 |
 | `kit.gyro` | ジャイロ無効なら `null`。`active`、`recalibrate()`、`toggle()` |
-| `kit.ranking` | `load()`、`loadOverall(force)`、`setTab("game" \| "overall")`、`records`、`overall` |
+| `kit.ranking` | `load()`、`loadOverall(force)`、`setTab("game" \| "overall")`、`records`、`overall`。`boards` があるとき：`use(gameId)`（出すものを切り替える）、`board`（いま出している gameId）。`placeOf(score)` は `{ place, best, over }`（その点が何位か。`best: false` は登録ずみの自分の記録のほうが上、`over: true` は100件より下）か `null`（まだ取れていない） |
 | `kit.cutscene` | `playing`、`kind`（`"clear"` / `"gameOver"` / `null`）、`skip()`、`videos` |
 
 ## BGM（0.14.0〜）
