@@ -126,7 +126,7 @@ kit の新しい版を出したら、次の全部に「版を上げる PR」を�
 | `controls.music` | `bgm` を渡したとき `true` | BGM だけのオン/オフ（🎵）。`kit.bgm.play` を自分で呼ぶタイトルは `true` にする。下の「BGM」を参照 |
 | `bgm` | なし | 画面ごとの曲 `{ title, playing, over, volume }`。下の「BGM」を参照 |
 | `resume` | なし | 一時保存と「つづきから」。`{ version, check, label, when?, note? }`。下の「一時保存と「つづきから」」を参照（0.20.0〜） |
-| `share` | なし | `{ when: "clear" \| "always", text(result), image?(result) → canvas, fileName?, url? }`。シェアのボタンは、ランキングの上と、結果画面の［💬 感想を送る］の並びの2か所に出る（`community: false` ならランキングの上だけ。並びのほうは 0.24.0〜）。スマホなどの共有の画面には、`text` の最後に改行して `url` を足した文を渡す（`text` にもう入っていれば足さない。0.24.0〜）。X の投稿画面には `url` を別に渡す。`url` を省くと今のページの URL（`?` より後ろは付けない） |
+| `share` | なし | `{ when: "clear" \| "always", text(result), image?(result) → canvas, fileName?, url?, lead? }`。`lead` は大きいシェアのボタンのすぐ上に出す誘いの1行（省くと「この記録、抜ける？」。`""` なら出さない。0.26.0〜）。シェアのボタンは、ランキングの上と、結果画面の［💬 感想を送る］の並びの2か所に出る（`community: false` ならランキングの上だけ。並びのほうは 0.24.0〜）。スマホなどの共有の画面には、`text` の最後に改行して `url` を足した文を渡す（`text` にもう入っていれば足さない。0.24.0〜）。X の投稿画面には `url` を別に渡す。`url` を省くと今のページの URL（`?` より後ろは付けない） |
 | `orientation` | なし | `{ image }` 縦持ち案内にキービジュアルを出す（タイトルと「横向きにしてね」の間）|
 | `startAnchor` | 下端中央 | スタートボタンを置く canvas 座標 `{ x, y }` |
 | `help` | | `{ pc, mobile, playing }` の案内文 |

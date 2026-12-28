@@ -131,6 +131,8 @@ export function injectDom(cfg, canvas) {
   const joyKnob = el(`<div class="sk-joyknob" aria-hidden="true"></div>`);
   document.body.append(joyHint, joyHintCap, joyRing, joyKnob);
 
+  // シェアのボタンのすぐ上の、誘いの1行（0.26.0）。share.lead で変えられる。"" なら出さない
+  const shareLead = cfg.share?.lead ?? "この記録、抜ける？";
   const leaderboard = el(`
     <section class="sk-leaderboard" aria-label="ランキング TOP10">
       <div class="sk-register">
@@ -142,7 +144,8 @@ export function injectDom(cfg, canvas) {
         <p class="sk-note sk-submit-status"></p>
       </div>
       <div class="sk-share">
-        <button class="sk-cta sk-share-btn" type="button">シェア</button>
+        ${shareLead ? `<p class="sk-share-lead">${escapeHTML(shareLead)}</p>` : ""}
+        <button class="sk-cta sk-share-btn" type="button"><svg class="sk-share-mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5M8 11H5v10h14V11h-3"/></svg>シェア</button>
         <p class="sk-note sk-share-status"></p>
       </div>
       <h2 class="sk-lb-title">🏆 TOP10 ランキング</h2>

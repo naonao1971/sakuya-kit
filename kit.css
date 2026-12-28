@@ -766,6 +766,32 @@ body.sk-joyhint-on .sk-joyhintcap {
 .sk-share.visible {
   display: flex;
 }
+/* 誘いの1行とマーク（0.26.0） */
+.sk-share-lead {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  text-align: center;
+}
+.sk-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
+.sk-share-mark {
+  width: 1.3em;
+  height: 1.3em;
+  flex: none;
+  margin-right: 0.5em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .sk-xid {
   width: min(280px, 90%);
   min-height: 1.4em;

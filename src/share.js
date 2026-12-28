@@ -16,6 +16,15 @@ export function withPageUrl(text, pageUrl) {
   return has ? String(text) : `${text}\n${url}`;
 }
 
+// 画像つきの共有メニューを使えるか（パソコンなどは使えない。0.26.0〜）
+export function canShareImage() {
+  try {
+    return !!(navigator.canShare && navigator.canShare({ files: [new File(["x"], "x.png", { type: "image/png" })] }));
+  } catch (e) {
+    return false;
+  }
+}
+
 export async function shareResult({ text, canvas, fileName = "result.png", pageUrl, status }) {
   const openXIntentFor = (t) => openXIntent(t, pageUrl);
   try {
