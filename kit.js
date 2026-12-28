@@ -16,7 +16,7 @@ import { bindPress, bindHold } from "./src/buttons.js";
 import { createRanking, fetchOverall, overallRowsHTML, overallNote } from "./src/ranking.js";
 import { createRetro, alpha } from "./src/retro.js";
 import { createCnp, CNP_DEFS } from "./src/cnp.js";
-import { shareResult, openXIntent } from "./src/share.js";
+import { shareResult, openXIntent, canShareImage } from "./src/share.js";
 import { createCutscene } from "./src/cutscene.js";
 import { pageTitle } from "./src/brand.js";
 import { createCoach, coachDone } from "./src/coach.js";
@@ -33,7 +33,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.25.0";
+export const VERSION = "0.26.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -1328,8 +1328,11 @@ export function createKit(cfg) {
   // 上のほうは結果の絵に重なるので、しばらくしたら消す。X の画面を開いている間（このページが隠れている間）は数えない
   const NOTICE_SEC = 8;
   let noticeTimer = 0;
+  // お知らせが無い間、下のボタンの下には「押すと何が起きるか」を出す。共有メニューが使えないとき（パソコンなど）だけ（0.26.0〜）
+  const shareHint = cfg.share && !canShareImage() ? "画像を保存して、X の投稿画面を開きます" : "";
+  dom.shareStatus.textContent = shareHint;
   function shareNotice(msg) {
-    dom.shareStatus.textContent = msg;
+    dom.shareStatus.textContent = msg || shareHint;
     const box = dom.shareQuickMsg;
     if (!box) return;
     clearInterval(noticeTimer);
