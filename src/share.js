@@ -5,13 +5,24 @@ export function openXIntent(text, pageUrl) {
   window.open(`https://twitter.com/intent/tweet?${params.toString()}`, "_blank", "noopener");
 }
 
+// 共有シートに渡す文。最後に改行してゲームの URL を足す（文にもうその URL が入っていれば足さない。0.24.0〜）。
+// X の投稿画面は url を別に渡すので、こちらは使わない（URL が2つにならないように）
+export function withPageUrl(text, pageUrl) {
+  const url = pageUrl || location.origin + location.pathname;
+  const trim = (u) => u.replace(/[.,!?)'\]]+$/, "").replace(/\/+$/, "");
+  const found = String(text).match(/https?:\/\/[\w\-.~:/?#[\]@!$&'()*+,;=%]+/g) || [];
+  // 最後の / の有無と、? や # より後ろ（?from=x など）の違いは、同じ URL と見なす
+  const has = found.some((u) => trim(u) === trim(url) || trim(u.replace(/[?#].*$/, "")) === trim(url));
+  return has ? String(text) : `${text}\n${url}`;
+}
+
 export async function shareResult({ text, canvas, fileName = "result.png", pageUrl, status }) {
   const openXIntentFor = (t) => openXIntent(t, pageUrl);
   try {
     const blob = canvas ? await new Promise((resolve) => canvas.toBlob(resolve, "image/png")) : null;
     const file = blob ? new File([blob], fileName, { type: "image/png" }) : null;
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ text, files: [file] });
+      await navigator.share({ text: withPageUrl(text, pageUrl), files: [file] });
     } else if (file) {
       const url = URL.createObjectURL(file);
       const a = document.createElement("a");

@@ -1177,6 +1177,59 @@ body.sk-joyhint-on .sk-joyhintcap {
   box-shadow: var(--bevel-down);
   transform: translateY(2px);
 }
+/* 同じ並びのシェア（0.24.0）。ほかの2つを動かさないよう、並びの外側に置く。横に入らないときは1段上（kit.js が決める） */
+.sk-feedback-share {
+  position: absolute;
+  left: calc(100% + 6px);
+  bottom: 0;
+  appearance: none;
+  cursor: pointer;
+}
+.sk-feedback-share.sk-feedback-up {
+  left: auto;
+  right: 0;
+  bottom: calc(100% + 6px);
+}
+.sk-feedback-left .sk-feedback-share.sk-feedback-up {
+  left: 0;
+  right: auto;
+}
+/* 見た目は並びにそろえ、押せる高さだけ44px以上に（上へ17px・下へ3px。ふち2pxの内側から測る） */
+.sk-feedback-share::before {
+  content: "";
+  position: absolute;
+  inset: -19px -2px -5px;
+}
+.sk-feedback-share:disabled {
+  border-color: var(--edge-hi);
+  color: var(--dim);
+}
+/* シェアのお知らせ（画像を保存した・失敗した）。シェアが1段上にあっても隠さない高さに出す */
+.sk-feedback-msg {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 42px);
+  margin: 0;
+  padding: 8px 10px;
+  width: max-content;
+  max-width: 340px;
+  border: 2px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: var(--bevel-up);
+  pointer-events: none;
+}
+.sk-feedback-left .sk-feedback-msg {
+  left: 0;
+  right: auto;
+}
+.sk-feedback-msg[hidden] {
+  display: none;
+}
 /* 結果画面では、いちばん下の同じ入口は出さない（二重にならないように） */
 .sk-leaderboard.sk-community-off .sk-community { display: none; }
 
