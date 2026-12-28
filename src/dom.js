@@ -107,6 +107,8 @@ export function injectDom(cfg, canvas) {
     feedback = el(`<div class="sk-feedback${cfg.feedbackSide === "left" ? " sk-feedback-left" : ""}" style="display:none">
       <a class="sk-feedback-btn sk-feedback-line" href="${LINE_URL}" target="_blank" rel="noopener">💬 感想を送る</a>
       ${board ? `<a class="sk-feedback-btn sk-feedback-board" href="${escapeHTML(board)}" target="_blank" rel="noopener" aria-label="開発ボード：次に何ができる？">🛠 次は？</a>` : ""}
+      ${cfg.share ? `<button class="sk-feedback-btn sk-feedback-share" type="button" style="display:none">📣 シェア</button>
+      <p class="sk-feedback-msg" role="status" hidden></p>` : ""}
     </div>`);
     wrap.appendChild(feedback);
   }
@@ -273,6 +275,9 @@ export function injectDom(cfg, canvas) {
     share: q(leaderboard, ".sk-share"),
     shareBtn: q(leaderboard, ".sk-share-btn"),
     shareStatus: q(leaderboard, ".sk-share-status"),
+    // 結果画面の「感想を送る」の並びのシェアとお知らせ（0.24.0）。share か community が無ければ null
+    shareQuick: feedback && q(feedback, ".sk-feedback-share"),
+    shareQuickMsg: feedback && q(feedback, ".sk-feedback-msg"),
   };
 }
 

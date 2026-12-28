@@ -33,7 +33,7 @@ import {
   isStandaloneApp,
 } from "./src/fullscreen.js";
 
-export const VERSION = "0.23.0";
+export const VERSION = "0.24.0";
 
 // iOS / iPadOS で、鳴らせる状態にした音が演出動画の解錠などで止まったままになるのを防ぐ（src/audio-guard.js）。
 // タイトルの script より先に動くよう、kit の読み込み時に入れる
@@ -866,6 +866,7 @@ export function createKit(cfg) {
   let startShown = false;
   let backShown = false;
   let feedbackShown = false;
+  let shareShown = false;
   let pauseShown = null;
   let padShown = null;
 
@@ -892,6 +893,7 @@ export function createKit(cfg) {
       freshBtn.style.left = `${ox + (right + w <= rect.width - inset ? right : Math.max(inset, left - halfW - gap - w))}px`;
       freshBtn.style.top = `${oy + top}px`;
     }
+    if (shareShown) positionShare();
   }
   function positionBack() {
     dom.back.style.left = `${canvas.offsetLeft + 8}px`;
@@ -902,6 +904,23 @@ export function createKit(cfg) {
     const left = cfg.feedbackSide === "left" ? canvas.offsetLeft + 8 : canvas.offsetLeft + canvas.offsetWidth - 8;
     dom.feedback.style.left = `${left}px`;
     dom.feedback.style.top = `${canvas.offsetTop + canvas.offsetHeight - 8}px`;
+    if (shareShown) positionShare();
+  }
+  // シェアは、左の並びなら「次は？」の右。スタートなどに当たるとき（ラリーなど）と右の並びでは、1段上に置く。
+  // 右の並びで横に足すと、咲耶カートの「リベンジする？」に当たるため
+  function positionShare() {
+    const btn = dom.shareQuick;
+    const right = cfg.feedbackSide !== "left";
+    btn.classList.toggle("sk-feedback-up", right);
+    if (right) return;
+    const b = btn.getBoundingClientRect();
+    const gap = 8;
+    const hitUp = 17; // 押せる範囲が見た目より上へ広い分（kit.css）
+    const hits = [dom.start, freshBtn].some((el) => {
+      const r = el && el.getBoundingClientRect();
+      return r && r.width && r.left < b.right + gap && r.right > b.left - gap && r.top < b.bottom && r.bottom > b.top - hitUp;
+    });
+    btn.classList.toggle("sk-feedback-up", hits || b.right > canvas.getBoundingClientRect().right - gap);
   }
   function positionPause() {
     const rect = canvas.getBoundingClientRect();
@@ -1019,6 +1038,13 @@ export function createKit(cfg) {
     const shareOn = !!cfg.share && phase === "over" && !blocked && result &&
       (cfg.share.when === "always" || result.cleared);
     dom.share.classList.toggle("visible", !!shareOn);
+    const showQuick = !!dom.shareQuick && !!shareOn && feedbackShown;
+    if (showQuick !== shareShown) {
+      shareShown = showQuick;
+      dom.shareQuick.style.display = showQuick ? "" : "none";
+      if (showQuick) positionShare();
+      else shareNotice("");
+    }
 
     // プレイ中(タッチ端末)だけページのスクロール/pull-to-refreshを止める
     document.body.classList.toggle("sk-playing-lock", isMobile && phase === "playing");
@@ -1239,7 +1265,7 @@ export function createKit(cfg) {
     dom.pause.classList.remove("paused");
     dom.pause.textContent = "⏸";
     dom.pause.setAttribute("aria-label", "一時停止");
-    dom.shareStatus.textContent = "";
+    shareNotice("");
     stopCutscenes();
     ranking.hideForm();
     resetInputs();
@@ -1297,22 +1323,50 @@ export function createKit(cfg) {
   }
 
   // ---- シェア ----
+  // お知らせは、下のシェアのボタンの下と、結果画面の並びの上（スクロールなしで見える）の両方に出す。
+  // 上のほうは結果の絵に重なるので、しばらくしたら消す。X の画面を開いている間（このページが隠れている間）は数えない
+  const NOTICE_SEC = 8;
+  let noticeTimer = 0;
+  function shareNotice(msg) {
+    dom.shareStatus.textContent = msg;
+    const box = dom.shareQuickMsg;
+    if (!box) return;
+    clearInterval(noticeTimer);
+    box.textContent = msg;
+    box.hidden = !msg;
+    if (!msg) return;
+    let left = NOTICE_SEC;
+    noticeTimer = setInterval(() => {
+      if (document.visibilityState === "hidden" || --left > 0) return;
+      clearInterval(noticeTimer);
+      box.hidden = true;
+    }, 1000);
+  }
   if (cfg.share) {
-    dom.shareBtn.addEventListener("click", async () => {
-      dom.shareBtn.disabled = true;
-      dom.shareStatus.textContent = "";
+    const shareBtns = [dom.shareBtn, dom.shareQuick].filter(Boolean);
+    let sharing = false; // どちらのボタンを続けて押しても1回だけ
+    const share = async () => {
+      if (sharing || !result) return;
+      sharing = true;
+      for (const b of shareBtns) b.disabled = true;
+      shareNotice("");
       try {
         await shareResult({
           text: cfg.share.text(result),
           canvas: cfg.share.image ? cfg.share.image(result) : canvas,
           fileName: cfg.share.fileName || `${cfg.gameId}-result.png`,
           pageUrl: cfg.share.url,
-          status: (m) => (dom.shareStatus.textContent = m),
+          status: shareNotice,
         });
       } finally {
-        dom.shareBtn.disabled = false;
+        // PC はすぐ終わるので、二度押しの2回目が通らないよう少し待つ
+        setTimeout(() => {
+          sharing = false;
+          for (const b of shareBtns) b.disabled = false;
+        }, 600);
       }
-    });
+    };
+    for (const b of shareBtns) b.addEventListener("click", share);
   }
 
   // ---- 結果画面（全タイトル共通の見た目） ----
