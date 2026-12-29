@@ -1,11 +1,27 @@
-# 各リポジトリの .github/workflows/backlog-guard.yml にこのまま置く。本体は naonao1971/naoblock-dev
+# PR に Issue がつながっているかを見る（NB-B50）。どの作品も、略号のほかは同じ中身
 name: バックログの見張り
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 permissions:
-  contents: read
-  pull-requests: read
+  issues: read
 jobs:
   backlog:
-    uses: naonao1971/naoblock-dev/.github/workflows/backlog-guard.yml@v2
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          BODY: ${{ github.event.pull_request.body }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          body=$(printf '%s' "$BODY" | perl -0pe 's/<!--.*?-->//gs')
+          if printf '%s' "$body" | grep -q 'Issue対象外'; then echo "Issue対象外"; exit 0; fi
+          nums=$(printf '%s' "$body" | grep -oiE '\b(closes|refs) #[0-9]+' | grep -oE '[0-9]+' | sort -u || true)
+          if [ -z "$nums" ]; then echo "::error::PRの本文に「Closes #番号」か「Refs #番号」がありません（Issueに無い作業なら「Issue対象外」）"; exit 1; fi
+          for n in $nums; do
+            kind=$(gh api "repos/$REPO/issues/$n" --jq 'if .pull_request then "PR" else .title end') || { echo "::error::#$n を読めません"; exit 1; }
+            case "$kind" in
+              SK-B[0-9]*) echo "OK #$n $kind" ;;
+              *) echo "::error::#$n は「SK-B番号」で始まる Issue ではありません"; exit 1 ;;
+            esac
+          done
